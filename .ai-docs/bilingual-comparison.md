@@ -61,8 +61,8 @@ document tree, explorer, and detail views. Cowboy's shared external
 `native-labels.css.ts` supplies these rules in each component's shadow root,
 using Cowboy palette tokens directly instead of inline Shoelace color overrides.
 Channels use hash icons in the document tree and explorer. Icons are embedded
-in the offline report bundle. The UI pins the public Cowboy Components 0.16.0
-package; installation does not require private Git repository access.
+in the offline report bundle. The UI installs Cowboy Components from the public
+npm registry. See [package.json](../html-report/ui/package.json) for the pinned version.
 
 HTML and Markdown use doctor's native AsyncAPI report traversal with the same
 section levels, object headings, separators and change formatting as OpenAPI.
