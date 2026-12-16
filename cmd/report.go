@@ -185,11 +185,11 @@ func mergeSkippedCommitHashes(groups ...[]string) []string {
 }
 
 func printReportJSON(v any) error {
-	jsonBytes, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
 		return fmt.Errorf("failed to marshal report: %w", err)
 	}
-	fmt.Println(string(jsonBytes))
 	return nil
 }
 
