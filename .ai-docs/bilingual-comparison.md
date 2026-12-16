@@ -149,3 +149,10 @@ diff per changed file pair. A moved resource can have different original and mod
 
 Selecting a reference site in either HTML report shows edits authored at the site and in the definitions reached
 through its unchanged references. A changed `$ref` or `$dynamicRef` shows the edit to that keyword at its source.
+
+## OpenAPI report graphs
+
+The CLI builds both OpenAPI models and passes them to the comparator. It builds
+the Doctor graph only for the modified model, where Changerator places the edits.
+The original model retains its source index for reference resolution and source
+locations. The report, summary, HTML, Markdown and console share this comparison.
