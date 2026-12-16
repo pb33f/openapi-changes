@@ -14,9 +14,18 @@ category while removing repeated occurrences of the same component change.
 
 The HTML summary, statistics table, history chart, and standard graph change
 list use this same list. The raw doctor tree remains intact for the document
-view and the separate explorer graph. Machine-readable `report` output is
-unchanged and retains the original engine paths.
+view and the separate explorer graph. Machine-readable `report` retains the original engine paths and `changeHash`.
+Located edits also carry `impactHash`, a SHA-256 digest of the resource, semantic
+path, reference, edit type, property, values, typed encodings and ordered use
+outcomes. Source coordinates do not affect this digest. Parameter locations
+and names identify a use even if its array index changes.
+
+Use-aware comparison emits one `uses` list per edit. Each entry includes a JSON
+Pointer, provider input or output, effective change, source locations and the
+default breaking verdict for that use. A rule override can change the edit's
+final verdict. The summary counts the edit once.
 
 The canonical petstore fixture has 45 deduplicated changes, including 19
-breaking changes. `cmd/component_report_test.go` covers additions and removals
+breaking changes with the pinned comparator. With use-aware comparison, the
+added `Order.status` and `Pet.status` response values raise that count to 21. `cmd/component_report_test.go` covers additions and removals
 across component categories through HTML, summary, and Markdown reports.

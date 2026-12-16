@@ -5,15 +5,28 @@ package cmd
 
 import (
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/pb33f/libopenapi"
+	changes "github.com/pb33f/libopenapi/what-changed/model"
 	"github.com/pb33f/openapi-changes/internal/changecounts"
 	"github.com/pb33f/openapi-changes/model"
 	"github.com/pb33f/testify/assert"
 	"github.com/pb33f/testify/require"
 )
+
+// The released comparator predates per-use classification. Keep the pinned
+// contract and check the exact additional output enum breaks in the workspace.
+func petstoreResponseEnumBreaks() int {
+	if _, ok := reflect.TypeFor[changes.Change]().FieldByName("Uses"); ok {
+		return 2
+	}
+	return 0
+}
+
+func petstoreBreakingCount() int { return 19 + petstoreResponseEnumBreaks() }
 
 // TestPetstoreRegressionCounts verifies the exact deduplicated change counts
 // for the canonical petstore fixture pair. These numbers are the contract
@@ -54,7 +67,18 @@ func TestPetstoreRegressionCounts(t *testing.T) {
 	counts := changecounts.FromChanges(deduped)
 
 	assert.Equal(t, 45, counts.Total, "total deduplicated changes")
-	assert.Equal(t, 19, counts.Breaking, "breaking changes")
+	assert.Equal(t, petstoreBreakingCount(), counts.Breaking, "breaking changes")
+	var added []string
+	for _, edit := range deduped {
+		if edit.Breaking && edit.ChangeType == changes.PropertyAdded && edit.Property == "enum" {
+			added = append(added, edit.New)
+		}
+	}
+	if petstoreResponseEnumBreaks() > 0 {
+		assert.ElementsMatch(t, []string{"burgers", "jazzedOut"}, added)
+	} else {
+		assert.Empty(t, added)
+	}
 	assert.Equal(t, 14, counts.Additions, "additions")
 	assert.Equal(t, 20, counts.Modifications, "modifications")
 	assert.Equal(t, 11, counts.Removals, "removals")

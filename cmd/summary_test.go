@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -707,9 +708,9 @@ func TestRenderSummary_UsesDeduplicatedHeadlineCounts(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	assert.Contains(t, output, "❌  19 Breaking changes out of 45")
+	assert.Contains(t, output, fmt.Sprintf("❌  %d Breaking changes out of 45", petstoreBreakingCount()))
 	assert.Contains(t, output, "Repeats of the same change are counted once.")
-	assert.Contains(t, output, "│ components       │            10 │                3 │")
+	assert.Contains(t, output, fmt.Sprintf("│ components       │            10 │ %16d │", 3+petstoreResponseEnumBreaks()))
 	assert.Contains(t, output, "│ paths            │            30 │               16 │")
 	assert.Contains(t, output, "  Additions: 14")
 	assert.Contains(t, output, "  Modifications: 20")
