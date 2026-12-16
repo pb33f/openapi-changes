@@ -855,54 +855,47 @@
         position: absolute;
         right: 8px;
         top: 0;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .pov-controls sl-tooltip,
+    .pov-control-button {
+        display: flex;
     }
 
     .pov-control-button::part(base) {
-        height: 20px;
-        margin-top: 2px;
+        height: 22px;
+        min-height: 22px;
+        margin-top: 0;
         line-height: 18px;
     }
 
-    .exit {
-        border: 1px solid var(--primary-color);
-        background-color: var(--primary-color);
-        height: 22px;
+    .pov-control-button::part(label) {
+        transform: translateY(1px);
     }
 
     .exit::part(base) {
-        padding: 0 8px;
-        border: none;
-        background: transparent;
-        color: var(--background-color);
-        min-height: unset;
-        margin-top: 0;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        animation: focused-exit-pulse 1.5s infinite;
     }
 
-    .exit:hover {
-        background-color: var(--primary-color);
+    @keyframes focused-exit-pulse {
+        from { box-shadow: 0 0 0 0 var(--primary-color); }
+        to { box-shadow: 0 0 0 4px transparent; }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+        .exit::part(base) { animation: none; }
+    }
+
+    .exit::part(base),
     .exit:hover::part(base) {
-        background: transparent;
+        padding: 0 8px;
+        border: 1px solid var(--primary-color);
+        background-color: var(--primary-color);
         color: var(--background-color);
-    }
-
-    .exit.pulse {
-        animation: pulse-animation 1.5s infinite;
-        margin-left: 5px;
-    }
-
-    @keyframes pulse-animation {
-        0% {
-            box-shadow: 0 0 0 0 var(--primary-color);
-        }
-        100% {
-            box-shadow: 0 0 0 8px transparent;
-        }
     }
 `,Cn=`modelTreeNodeClicked`,bee=`rolodexNodeClicked`,wn=`explorerNodeClicked`,Tn=`explorerZoomIn`,En=`explorerZoomOut`,Dn=`explorerRotate`,On=`explorerReset`,kn=`explorerEqualizerOpen`,An=`explorerEqualizerClose`,jn=`explorerKeyOpen`,Mn=`explorerKeyClose`,Nn=`explorerEqualizerChanged`,Pn=`explorerEqualizerFiltered`,Fn=`explorerDependentNodeClicked`,In=`explorerLoadMoreChildren`,xee=`explorerPovModeClicked`,Ln=`explorerPovModeExit`,Rn=`explorerPovAncestorsToggle`,See;(function(e){e.Problems=`problems`,e.Overview=`overview`,e.Ruleset=`ruleset`,e.Tardis=`tardis`})(See||={});var zn=xe`
     
@@ -1896,7 +1889,7 @@
                     </sl-tooltip>
 
                     <sl-tooltip content="Exit the 'focused view' and return to the main explorer">
-                        <sl-button class="exit pulse pov-control-button"
+                        <sl-button class="exit pov-control-button"
                                    variant="warning"
                                    size="small"
                                    @click="${this.exitPovMode}">
