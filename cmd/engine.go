@@ -33,7 +33,6 @@ type changeratorResult struct {
 	SchemaResult                   *changerator.SchemaResult
 	AsyncResult                    *changerator.AsyncAPIResult
 	RightDrDoc                     *drModel.DrDocument
-	LeftDrDoc                      *drModel.DrDocument
 }
 
 // sourceViews shares bytes only with renderers that navigate to source files.
@@ -65,9 +64,6 @@ func (r *changeratorResult) Release() {
 	}
 	if r.RightDrDoc != nil {
 		r.RightDrDoc.Release()
-	}
-	if r.LeftDrDoc != nil {
-		r.LeftDrDoc.Release()
 	}
 }
 
@@ -151,15 +147,13 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		return nil, nil
 	}
 
+	// Changerator compares both source models, then walks only the modified
+	// graph to place changes. The original model still owns its source index.
+	if leftModel == nil || rightModel == nil {
+		return nil, fmt.Errorf("failed to create DrDocument models")
+	}
 	rightDrDoc := drModel.NewDrDocumentAndGraph(rightModel)
-	leftDrDoc := drModel.NewDrDocumentAndGraph(leftModel)
-	if rightDrDoc == nil || leftDrDoc == nil {
-		if rightDrDoc != nil {
-			rightDrDoc.Release()
-		}
-		if leftDrDoc != nil {
-			leftDrDoc.Release()
-		}
+	if rightDrDoc == nil {
 		return nil, fmt.Errorf("failed to create DrDocument models")
 	}
 
@@ -167,7 +161,7 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 	defer releaseRules()
 
 	ctr := changerator.NewChangerator(&changerator.ChangeratorConfig{
-		LeftDrDoc:       leftDrDoc.V3Document,
+		LeftDrDoc:       &v3.Document{Document: &leftModel.Model},
 		RightDrDoc:      rightDrDoc.V3Document,
 		Doctor:          rightDrDoc,
 		RightDocContent: commit.Data,
@@ -176,7 +170,6 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 
 	if docChanges == nil {
 		rightDrDoc.Release()
-		leftDrDoc.Release()
 		return nil, nil
 	}
 	rewriteOutputLocations(ctr, docChanges, commit.DocumentRewriters)
@@ -185,7 +178,6 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		Changerator: ctr,
 		DocChanges:  docChanges,
 		RightDrDoc:  rightDrDoc,
-		LeftDrDoc:   leftDrDoc,
 	}, nil
 }
 
