@@ -569,3 +569,20 @@ func removeJSONKey(value any, key string) {
 		}
 	}
 }
+
+func TestPrintReportJSONPreservesIndentedWireFormat(t *testing.T) {
+	report := &model.FlatReport{
+		Changes: []*model.HashedChange{{
+			Change: &whatChangedModel.Change{
+				Path: "$.info", Property: "description", ChangeType: whatChangedModel.Modified,
+				Original: "<old> & new", New: strings.Repeat("row\n", 16384),
+			},
+		}},
+	}
+	want, err := json.MarshalIndent(report, "", "  ")
+	require.NoError(t, err)
+	got := captureStdout(t, func() { require.NoError(t, printReportJSON(report)) })
+	require.Equal(t, string(want)+"\n", got)
+	got = captureStdout(t, func() { require.Error(t, printReportJSON(make(chan int))) })
+	require.Empty(t, got)
+}
