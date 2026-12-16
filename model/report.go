@@ -4,22 +4,26 @@
 package model
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/pb33f/libopenapi/what-changed/model"
-	"github.com/pb33f/libopenapi/what-changed/reports"
 	"strconv"
 	"time"
+
+	"github.com/pb33f/libopenapi/what-changed/model"
+	"github.com/pb33f/libopenapi/what-changed/reports"
 )
 
+// HashedChange keeps the original report hash and optional source path for a flat edit.
 type HashedChange struct {
 	*model.Change
 	ChangeHash string `json:"changeHash,omitempty"`
 	RawPath    string `json:"rawPath,omitempty"`
 }
 
+// MarshalJSON adds a position-independent impactHash for edits with a semantic path.
 func (hc *HashedChange) MarshalJSON() ([]byte, error) {
 	changeJson, err := hc.Change.MarshalJSON()
 
@@ -29,17 +33,52 @@ func (hc *HashedChange) MarshalJSON() ([]byte, error) {
 
 	var data map[string]interface{}
 
-	err = json.Unmarshal(changeJson, &data)
+	decoder := json.NewDecoder(bytes.NewReader(changeJson))
+	decoder.UseNumber()
+	err = decoder.Decode(&data)
 	if err != nil {
 		return nil, err
 	}
 
 	data["changeHash"] = hc.ChangeHash
+	if hc.Path != "" {
+		hash, err := hc.impactHash(data["uses"])
+		if err != nil {
+			return nil, err
+		}
+		data["impactHash"] = hash
+	}
 	if hc.RawPath != "" {
 		data["rawPath"] = hc.RawPath
 	}
 
 	return json.Marshal(data)
+}
+
+// The comparator orders uses by identity. Include the effective outcomes in
+// that order and omit line numbers, columns and positional parameter indexes.
+// Read the wire fields so reports from older comparators remain valid too.
+func (hc *HashedChange) impactHash(uses any) (string, error) {
+	list, _ := uses.([]any)
+	sites := make([][5]any, 0, len(list))
+	for _, entry := range list {
+		use, ok := entry.(map[string]any)
+		if !ok {
+			return "", fmt.Errorf("invalid change use at %s", hc.Path)
+		}
+		at := use["identity"]
+		if at == nil {
+			at = use["at"]
+		}
+		sites = append(sites, [5]any{at, use["flow"], use["effect"], use["breaking"], use["references"]})
+	}
+	payload, err := json.Marshal([]any{"v1", hc.SchemaResource, hc.Path, hc.Reference, hc.Property, hc.ChangeType,
+		hc.Original, hc.New, hc.OriginalEncoded, hc.NewEncoded, sites})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(payload)
+	return base64.URLEncoding.EncodeToString(sum[:]), nil
 }
 
 func getIntValue(pointer *int) int {
@@ -50,6 +89,7 @@ func getIntValue(pointer *int) int {
 	return *pointer
 }
 
+// HashChange sets the legacy source-based identifier used by existing clients.
 func (hc *HashedChange) HashChange() {
 	var data []byte
 	if hc.SchemaResource != "" {
