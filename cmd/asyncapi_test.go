@@ -204,3 +204,47 @@ func TestAsyncAPIUnchangedHistoryWithMalformedRevision(t *testing.T) {
 	require.Equal(t, 1, history.SuccessfulComparisons)
 	require.Equal(t, []string{"bad"}, history.SkippedCommits)
 }
+
+func TestReportOccurrencesForSharedAsyncAPISchema(t *testing.T) {
+	const spec = `asyncapi: 3.0.0
+info: {title: Rail, version: 1.0.0}
+channels:
+  confirmed:
+    address: bookings.confirmed
+    messages:
+      booking: {$ref: '#/components/messages/Confirmed'}
+operations:
+  receive:
+    action: receive
+    channel: {$ref: '#/channels/confirmed'}
+    messages: [{$ref: '#/channels/confirmed/messages/booking'}]
+components:
+  messages:
+    Confirmed:
+      payload: {$ref: '#/components/schemas/Booking'}
+  schemas:
+    Booking: {$ref: './booking.schema.json'}
+`
+	write := func(typ string) string {
+		d := t.TempDir()
+		file := filepath.Join(d, "events.yaml")
+		require.NoError(t, os.WriteFile(file, []byte(spec), 0600))
+		body := fmt.Sprintf(`{"type":"object","properties":{"seat":{"type":"%s"}}}`, typ)
+		require.NoError(t, os.WriteFile(filepath.Join(d, "booking.schema.json"), []byte(body), 0600))
+		return file
+	}
+	left, right := write("string"), write("integer")
+	for range 2 {
+		report, err := runLeftRightReport(left, right, summaryOpts{}, nil)
+		require.NoError(t, err)
+		require.Len(t, report.Changes, 1)
+		require.Equal(t, 1, report.Summary["components"].Total)
+		row := report.Changes[0]
+		require.Equal(t, 3, row.Occurrences)
+		require.Equal(t, "$.components.schemas.Booking.properties.seat", row.Path)
+		require.Equal(t, "type", row.Property)
+		require.NotEmpty(t, row.ChangeHash)
+		require.Contains(t, row.Context.DocumentLocation, "booking.schema.json")
+		left, right = right, left
+	}
+}
