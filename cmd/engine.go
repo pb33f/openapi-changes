@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"runtime"
+	"runtime/metrics"
 	"strings"
 	"sync"
 
@@ -174,6 +176,10 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		return nil, fmt.Errorf("failed to create DrDocument models")
 	}
 
+	if parallel {
+		reclaimLargeBuildScratch()
+	}
+
 	releaseRules := breakingrules.Acquire(breakingConfig)
 	defer releaseRules()
 
@@ -196,6 +202,18 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		DocChanges:  docChanges,
 		RightDrDoc:  rightDrDoc,
 	}, nil
+}
+
+// Both builders leave temporary indexes behind. Only a large heap justifies
+// a collection while both models are still live. Do this before the rule lock
+// so other comparisons do not wait for us to reclaim space for the diff.
+func reclaimLargeBuildScratch() {
+	const threshold = 1 << 30
+	samples := [...]metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(samples[:])
+	if objects := samples[0].Value; objects.Kind() == metrics.KindUint64 && objects.Uint64() >= threshold {
+		runtime.GC()
+	}
 }
 
 func isSelfContainedIdenticalComparison(commit *model.Commit) bool {
