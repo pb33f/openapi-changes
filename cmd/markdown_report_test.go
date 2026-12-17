@@ -4,7 +4,6 @@
 package cmd
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -111,7 +110,7 @@ func TestMarkdownReport_SingleCommitLeftRight(t *testing.T) {
 	content := string(report)
 	assert.True(t, strings.HasPrefix(content, "# OpenAPI Changes Report"))
 	assert.NotContains(t, content, "## Commit 1:")
-	assert.Contains(t, content, fmt.Sprintf("**45** changes detected, **%d** are **(💔 breaking)**.", petstoreBreakingCount()))
+	assert.Contains(t, content, "**45** changes detected, **21** are **(💔 breaking)**.")
 }
 
 func TestMarkdownReport_UsesDeduplicatedCounts(t *testing.T) {
@@ -128,7 +127,7 @@ func TestMarkdownReport_UsesDeduplicatedCounts(t *testing.T) {
 	require.NotNil(t, report)
 
 	content := string(report)
-	assert.Contains(t, content, fmt.Sprintf("**45** changes detected, **%d** are **(💔 breaking)**.", petstoreBreakingCount()))
+	assert.Contains(t, content, "**45** changes detected, **21** are **(💔 breaking)**.")
 	assert.Contains(t, content, "- Additions: **14**")
 	assert.Contains(t, content, "- Modifications: **20**")
 	assert.Contains(t, content, "- Removals: **11**")
@@ -151,7 +150,7 @@ func TestMarkdownReport_UsesDeduplicatedObjectStats(t *testing.T) {
 	assert.Contains(t, content, "| Operation | 5 | 2 |")
 	assert.Contains(t, content, "| PathItem | 9 | 5 |")
 	assert.Contains(t, content, "| Responses | 3 | 2 |")
-	assert.Contains(t, content, fmt.Sprintf("| Schema | 11 | %d |", 5+petstoreResponseEnumBreaks()))
+	assert.Contains(t, content, "| Schema | 11 | 7 |")
 	assert.Contains(t, content, "| Tag | 5 | 1 |")
 	assert.NotContains(t, content, "| Operation | 9 |")
 	assert.NotContains(t, content, "| PathItem | 9 | 6 |")
@@ -175,7 +174,7 @@ func TestMarkdownReport_LeftRightOmitsSyntheticCommitMetadata(t *testing.T) {
 	assert.NotContains(t, content, "- **Hash**:")
 	assert.NotContains(t, content, "- **Author**:")
 	assert.NotContains(t, content, "- **Date**:")
-	assert.Contains(t, content, fmt.Sprintf("**45** changes detected, **%d** are **(💔 breaking)**.", petstoreBreakingCount()))
+	assert.Contains(t, content, "**45** changes detected, **21** are **(💔 breaking)**.")
 }
 
 func TestMarkdownReport_PartialFailureReturnsPartialResults(t *testing.T) {

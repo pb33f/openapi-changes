@@ -15,10 +15,10 @@ require (
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/google/uuid v1.6.0
 	github.com/mattn/go-runewidth v0.0.31
-	github.com/pb33f/doctor v0.0.91
+	github.com/pb33f/doctor v0.0.92-0.20261217151730-3678bbdc8410
 	github.com/pb33f/go-yaml v0.2.0
 	github.com/pb33f/libasyncapi v0.0.7
-	github.com/pb33f/libopenapi v0.45.5
+	github.com/pb33f/libopenapi v0.45.6-0.20261217135447-904b6a1e314c
 	github.com/pb33f/testify v0.1.1
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
 	github.com/spf13/cobra v1.10.2
