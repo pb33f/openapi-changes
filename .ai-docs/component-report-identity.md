@@ -38,6 +38,16 @@ path, reference, edit type, property, values, typed encodings and ordered use
 outcomes. Source coordinates do not affect this digest. Parameter locations
 and names identify a use even if its array index changes.
 
+A composition addition or removal includes the canonical branch in
+`newEncoded` or `originalEncoded`. This includes the authored `$ref` when
+present. Two different members of the same union can have identical paths
+and properties. Use their typed values to distinguish them. Reordering a
+mapping or moving it to another line preserves its impact identifier.
+
+`HashedChange` retains its original three fields. The cloned change holds
+the occurrence count. Read a missing `occurrences` as one when counting raw
+observations. Count the entries in `uses` for affected contract locations.
+
 Use-aware comparison emits one `uses` list per edit. Each entry includes a JSON
 Pointer, provider input or output, effective change, source locations and the
 default breaking verdict for that use. A rule override can change the edit's

@@ -249,6 +249,7 @@ func TestFlattenReportCountsExactLocatedOccurrences(t *testing.T) {
 			assert.Equal(t, a.Path, row.Path)
 			assert.Contains(t, string(data), `"occurrences":3`)
 			once := *row
+			once.Change = cloneChange(row.Change)
 			once.Occurrences = 0
 			single, err := json.Marshal(&once)
 			assert.NoError(t, err)

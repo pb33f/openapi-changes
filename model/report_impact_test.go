@@ -47,3 +47,33 @@ func TestImpactHashUses(t *testing.T) {
 	require.Equal(t, hash("/parameters/0", "widened"), hash("/parameters/1", "widened"))
 	require.NotEqual(t, hash("/parameters/0", "widened"), hash("/parameters/0", "unchanged"))
 }
+
+func TestHashedChangeLegacyLiteralAndOccurrences(t *testing.T) {
+	// Downstream callers also construct the original three-field literal.
+	row := HashedChange{&changes.Change{Path: "$.paths", Occurrences: 3}, "legacy", "raw"}
+	var fields map[string]any
+	data, err := json.Marshal(&row)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, &fields))
+	require.Equal(t, "legacy", fields["changeHash"])
+	require.Equal(t, "raw", fields["rawPath"])
+	require.Equal(t, float64(3), fields["occurrences"])
+}
+
+func TestImpactHashDistinguishesAlternativesAtOneLocation(t *testing.T) {
+	hash := func(branch string, line int) string {
+		row := HashedChange{Change: &changes.Change{
+			Path: "$.components.schemas.Charge", Property: "anyOf", ChangeType: changes.ObjectAdded,
+			NewEncoded: branch, Context: &changes.ChangeContext{NewLine: &line},
+		}}
+		row.HashChange()
+		data, err := json.Marshal(&row)
+		require.NoError(t, err)
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal(data, &fields))
+		return fields["impactHash"].(string)
+	}
+	const ref = `{"$ref":"#/components/schemas/mandate"}`
+	require.Equal(t, hash(ref, 10), hash(ref, 100))
+	require.NotEqual(t, hash(ref, 10), hash(`{"maxLength":5000,"type":"string"}`, 10))
+}
