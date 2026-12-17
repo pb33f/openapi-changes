@@ -43,9 +43,11 @@ Pointer, provider input or output, effective change, source locations and the
 default breaking verdict for that use. A rule override can change the edit's
 final verdict. The summary counts the edit once.
 
-The canonical petstore fixture has 45 deduplicated changes, including 19
-breaking changes with the pinned comparator. With use-aware comparison, the
-added `Order.status` and `Pet.status` response values raise that count to 21. `cmd/component_report_test.go` covers additions and removals
+The canonical Petstore fixture has 45 distinct changes and 21 breaks.
+The previous comparator (libopenapi v0.45.5) reported 19 breaks. The two
+additional breaks are new response values for `Order.status` and `Pet.status`.
+The component section has 10 changes and 5 breaks.
+`cmd/component_report_test.go` covers additions and removals
 across component categories through HTML, summary, and Markdown reports.
 
 ## Direct JSON reports on large OpenAPI files

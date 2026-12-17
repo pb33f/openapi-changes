@@ -5,7 +5,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,8 +20,8 @@ func TestCompactReportPetstore(t *testing.T) {
 	require.NoError(t, err)
 	report, outcome, err := generateCompactMarkdown(commits, nil)
 	require.NoError(t, err)
-	assert.Equal(t, compactOutcome{Total: 45, Breaking: petstoreBreakingCount()}, outcome)
-	assert.Contains(t, string(report), fmt.Sprintf("**Total changes: 45. Breaking changes: %d.**", petstoreBreakingCount()))
+	assert.Equal(t, compactOutcome{Total: 45, Breaking: 21}, outcome)
+	assert.Contains(t, string(report), "**Total changes: 45. Breaking changes: 21.**")
 	assert.Contains(t, string(report), "### Breaking highlights")
 	assert.Contains(t, string(report), "https://pb33f.io/doctor/")
 	assert.NotContains(t, string(report), "Commit")
@@ -101,7 +100,7 @@ func TestCompactReportCommandBreakingHasCompletedOutcome(t *testing.T) {
 	require.NoError(t, command.Execute())
 	data, err := os.ReadFile(result)
 	require.NoError(t, err)
-	assert.JSONEq(t, fmt.Sprintf(`{"total":45,"breaking":%d}`, petstoreBreakingCount()), string(data))
+	assert.JSONEq(t, `{"total":45,"breaking":21}`, string(data))
 }
 
 func TestCompactReportRejectsAliasedOutputs(t *testing.T) {

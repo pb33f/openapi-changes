@@ -5,7 +5,6 @@ package cmd
 
 import (
 	"os"
-	"reflect"
 	"testing"
 	"time"
 
@@ -17,23 +16,9 @@ import (
 	"github.com/pb33f/testify/require"
 )
 
-// The released comparator predates per-use classification. Keep the pinned
-// contract and check the exact additional output enum breaks in the workspace.
-func petstoreResponseEnumBreaks() int {
-	if _, ok := reflect.TypeFor[changes.Change]().FieldByName("Uses"); ok {
-		return 2
-	}
-	return 0
-}
-
-func petstoreBreakingCount() int { return 19 + petstoreResponseEnumBreaks() }
-
-// TestPetstoreRegressionCounts verifies the exact deduplicated change counts
-// for the canonical petstore fixture pair. These numbers are the contract
-// between doctor/libopenapi and this tool's output. If they drift after a
-// dependency bump, the bump changed comparison semantics.
-//
-// Expected counts are documented in AGENTS.md § "Expected Petstore Fixture Counts".
+// TestPetstoreRegressionCounts checks the same edits as the report formats.
+// The two added status values widen both response enums. They account for the
+// two additional breaks relative to the 19 reported by libopenapi v0.45.5.
 func TestPetstoreRegressionCounts(t *testing.T) {
 	leftBytes, err := os.ReadFile("../sample-specs/petstorev3-original.json")
 	require.NoError(t, err)
@@ -67,18 +52,15 @@ func TestPetstoreRegressionCounts(t *testing.T) {
 	counts := changecounts.FromChanges(deduped)
 
 	assert.Equal(t, 45, counts.Total, "total deduplicated changes")
-	assert.Equal(t, petstoreBreakingCount(), counts.Breaking, "breaking changes")
+	assert.Equal(t, 21, counts.Breaking, "breaking changes")
 	var added []string
 	for _, edit := range deduped {
 		if edit.Breaking && edit.ChangeType == changes.PropertyAdded && edit.Property == "enum" {
 			added = append(added, edit.New)
 		}
 	}
-	if petstoreResponseEnumBreaks() > 0 {
-		assert.ElementsMatch(t, []string{"burgers", "jazzedOut"}, added)
-	} else {
-		assert.Empty(t, added)
-	}
+	assert.ElementsMatch(t, []string{"burgers", "jazzedOut"}, added)
+	assert.Equal(t, 2, counts.BreakingAdditions, "breaking additions")
 	assert.Equal(t, 14, counts.Additions, "additions")
 	assert.Equal(t, 20, counts.Modifications, "modifications")
 	assert.Equal(t, 11, counts.Removals, "removals")
