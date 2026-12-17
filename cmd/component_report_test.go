@@ -147,3 +147,89 @@ func TestReportFormats_SameNameParameterImpacts(t *testing.T) {
 		}
 	}
 }
+
+func TestReportFormats_EffectiveRequestConstraints(t *testing.T) {
+	const before = `openapi: 3.1.0
+info: {title: Ledger, version: '1'}
+paths:
+  /ledger:
+    parameters:
+      - {name: amount, in: query, schema: {type: integer, maximum: 10}}
+    post:
+      parameters:
+        - {name: amount, in: query, schema: {type: integer}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: {oneOf: [{enum: [A]}, {enum: [B, C]}]}
+                code: {anyOf: [{enum: [X, Y]}, {enum: [Y, Z]}]}
+                amount: {$ref: amount.yaml, maximum: 8}
+                sample: {examples: [1, {$ref: 'old.json'}]}
+      responses: {'200': {description: OK}}
+`
+	write := func(spec, limit string) string {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "api.yaml")
+		require.NoError(t, os.WriteFile(path, []byte(spec), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "amount.yaml"), []byte("type: integer\nmaximum: "+limit+"\n"), 0600))
+		return path
+	}
+	after := strings.NewReplacer("maximum: 10", "maximum: 9", "maximum: 8", "maximum: 9", "[A]", "[A, B]", "[X, Y]", "[X]", "old.json", "new.json").Replace(before)
+	left, right := write(before, "10"), write(after, "9")
+	opts := summaryOpts{noColor: true}
+	report, err := runLeftRightReport(left, right, opts, nil)
+	require.NoError(t, err)
+	payload, err := json.Marshal(report.Changes)
+	require.NoError(t, err)
+	var edits []struct {
+		Path, SchemaResource, Property, ImpactHash, OriginalEncoded, NewEncoded string
+		Breaking                                                                bool
+		Uses                                                                    []wcModel.ChangeUse
+	}
+	require.NoError(t, json.Unmarshal(payload, &edits))
+	require.Len(t, edits, 6)
+	seen := make(map[string]bool)
+	for _, e := range edits {
+		require.NotEmpty(t, e.Path, e.Property)
+		require.NotEmpty(t, e.ImpactHash)
+		require.False(t, seen[e.ImpactHash])
+		seen[e.ImpactHash] = true
+		if e.Property == "examples" {
+			require.Contains(t, e.OriginalEncoded, "old.json")
+			require.Contains(t, e.NewEncoded, "new.json")
+			require.Empty(t, e.Uses)
+			require.False(t, e.Breaking)
+			continue
+		}
+		require.Len(t, e.Uses, 1)
+		use := e.Uses[0]
+		require.Equal(t, "input", use.Flow)
+		require.NotNil(t, use.Context.NewLine)
+		want := "unchanged"
+		switch {
+		case strings.HasSuffix(use.At, "/status/oneOf/0"):
+			want = "narrowed"
+		case e.SchemaResource == "amount.yaml":
+			require.Equal(t, "$", e.Path)
+		case strings.HasSuffix(use.At, "/amount"):
+			want = "widened"
+			require.NotContains(t, e.Path, "allOf")
+		case strings.Contains(use.At, "/parameters/"):
+			require.Contains(t, use.Identity, "query=amount")
+		default:
+			require.True(t, strings.HasSuffix(use.At, "/code/anyOf/0"), use.At)
+		}
+		require.Equal(t, want, use.Effect, use.At)
+		require.Equal(t, want == "narrowed", e.Breaking)
+		require.Equal(t, e.Breaking, use.Breaking)
+	}
+	commits, err := loadLeftRightCommits(left, right, opts)
+	require.NoError(t, err)
+	summary, _, _, err := renderSummary(commits, nil, false, true, false, summaryStyles{})
+	require.NoError(t, err)
+	require.Contains(t, summary, "1 Breaking change")
+	require.Contains(t, summary, "out of 6")
+}

@@ -24,6 +24,18 @@ flag also accounts for losing a visible named response field or required
 guarantee. A `oneOf` can mask a validation change without preserving that
 client guarantee. The comparator keeps `unknown` when proof is incomplete.
 
+For a changed enum member, the comparator checks which alternatives accept
+that value on each side. An added member can invalidate a request when two
+`oneOf` alternatives now match. A removed member remains valid if another
+`anyOf` alternative still accepts it. The report retains an overridden
+path parameter edit with effect `unchanged` when every operation replaces it.
+
+An external schema edit keeps its `schemaResource` and resource-relative
+path. A local sibling of the reference keeps its own source path and use.
+Internal `allOf` wrappers do not appear in that path. Schema `examples`
+arrays contain literal values. The report preserves typed encodings even
+when the text of the two scalar values is identical.
+
 Doctor reports component additions and removals at `$.components`, with the
 category in `property` and the component name in `new` or `original`. Before
 deduplication, the helper copies these changes and sets a name-based path, such
