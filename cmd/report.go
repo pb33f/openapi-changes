@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"runtime"
 	"time"
 
 	whatChangedModel "github.com/pb33f/libopenapi/what-changed/model"
@@ -86,6 +87,24 @@ func runLeftRightReport(left, right string, opts summaryOpts, breakingConfig *wh
 	if err != nil {
 		return nil, err
 	}
+	// The flat report owns its output. Let the encoder reuse the space
+	// occupied by both input models and the graph on large comparisons.
+	// Small reports cost less to encode than a forced collection.
+	const largeInputBytes = 2 << 20
+	large := commit.Document != nil && len(commit.OldData)+len(commit.Data) >= largeInputBytes
+	flat, err := flattenDirectCommit(commit, breakingConfig)
+	if err != nil || flat == nil {
+		return nil, err
+	}
+	if large {
+		runtime.GC()
+	}
+	flat.OriginalPath = sourceLabelForReport(left)
+	flat.ModifiedPath = sourceLabelForReport(right)
+	return flat, nil
+}
+
+func flattenDirectCommit(commit *model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig) (*model.FlatReport, error) {
 	defer releaseDirectInputs(commit)
 	result, err := changerateCommit(commit, breakingConfig)
 	if err != nil {
@@ -97,8 +116,6 @@ func runLeftRightReport(left, right string, opts summaryOpts, breakingConfig *wh
 	defer result.Release()
 	flat := FlattenReportWithParameterNames(createReport(commit), result.Changerator.ParameterNames)
 	flat.Commit = nil
-	flat.OriginalPath = sourceLabelForReport(left)
-	flat.ModifiedPath = sourceLabelForReport(right)
 	return flat, nil
 }
 

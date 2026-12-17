@@ -586,3 +586,27 @@ func TestPrintReportJSONPreservesIndentedWireFormat(t *testing.T) {
 	got = captureStdout(t, func() { require.Error(t, printReportJSON(make(chan int))) })
 	require.Empty(t, got)
 }
+
+// Keep every token at its original position while crossing the large input threshold.
+func TestRunLeftRightReportLargeInputs(t *testing.T) {
+	dir := t.TempDir()
+	left := filepath.Join(dir, "petstorev3-original.json")
+	right := filepath.Join(dir, "petstorev3.json")
+	render := func(padding int) string {
+		for _, path := range []string{left, right} {
+			input, err := os.ReadFile(filepath.Join("../sample-specs", filepath.Base(path)))
+			require.NoError(t, err)
+			input = append(input, strings.Repeat(" ", padding)...)
+			require.NoError(t, os.WriteFile(path, input, 0600))
+		}
+		report, err := runLeftRightReport(left, right, summaryOpts{}, nil)
+		require.NoError(t, err)
+		require.NotNil(t, report)
+		require.Len(t, report.Changes, 45)
+		makeFlatReportReproducible(report)
+		data, err := json.Marshal(report)
+		require.NoError(t, err)
+		return string(data)
+	}
+	require.Equal(t, render(0), render(1<<20))
+}

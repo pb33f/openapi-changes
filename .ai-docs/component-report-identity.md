@@ -29,3 +29,12 @@ The canonical petstore fixture has 45 deduplicated changes, including 19
 breaking changes with the pinned comparator. With use-aware comparison, the
 added `Order.status` and `Pet.status` response values raise that count to 21. `cmd/component_report_test.go` covers additions and removals
 across component categories through HTML, summary, and Markdown reports.
+
+## Direct JSON reports on large OpenAPI files
+
+After flattening a nonempty comparison, the CLI releases the parsed inputs
+and the Doctor graph. At 2 MiB or more of combined root input it runs one
+garbage collection before encoding. This lets the JSON buffers reuse the
+graph's memory. Small reports, unchanged inputs, history and other commands
+keep their existing collection schedule. The output fields and hashes stay
+the same.
