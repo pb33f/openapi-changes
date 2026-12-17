@@ -21,6 +21,9 @@ type HashedChange struct {
 	*model.Change
 	ChangeHash string `json:"changeHash,omitempty"`
 	RawPath    string `json:"rawPath,omitempty"`
+	// Occurrences records repeated observations of an identical located edit.
+	// A missing count means the edit was observed once.
+	Occurrences int `json:"occurrences,omitempty"`
 }
 
 // MarshalJSON adds a position-independent impactHash for edits with a semantic path.
@@ -41,6 +44,9 @@ func (hc *HashedChange) MarshalJSON() ([]byte, error) {
 	}
 
 	data["changeHash"] = hc.ChangeHash
+	if hc.Occurrences > 1 {
+		data["occurrences"] = hc.Occurrences
+	}
 	if hc.Path != "" {
 		hash, err := hc.impactHash(data["uses"])
 		if err != nil {

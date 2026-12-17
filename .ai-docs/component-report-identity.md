@@ -13,8 +13,16 @@ line and counts each member in its statistics.
 
 A comparison with support for shared examples reports edits to retained local
 example declarations once under `components.examples`. Inline and retargeted
-examples remain with their parent. JSON keeps raw occurrences supplied by
-the comparator. Section counts use the same unique edits as the summary.
+examples remain with their parent. JSON preserves the source and semantic paths,
+hashes and use records. Identical observations at the same source position
+share one row with an `occurrences` count. An omitted count means one.
+Different payloads, source documents, positions or uses remain separate.
+Section counts use the same unique edits as the summary.
+
+A use's `effect` describes how the accepted values changed. Its `breaking`
+flag also accounts for losing a visible named response field or required
+guarantee. A `oneOf` can mask a validation change without preserving that
+client guarantee. The comparator keeps `unknown` when proof is incomplete.
 
 Doctor reports component additions and removals at `$.components`, with the
 category in `property` and the component name in `new` or `original`. Before

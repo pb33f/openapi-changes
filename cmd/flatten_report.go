@@ -50,7 +50,7 @@ func flattenReport(report *model.Report, parameterNames map[string]string) *mode
 		changes = append(changes, &hashedChange)
 	}
 	sortFlatReportChanges(changes)
-	flatReport.Changes = changes
+	flatReport.Changes = combineReportOccurrences(changes)
 
 	// Copy the Commit information from the report to the flatReport and then delete the changes
 	c := report.Commit
@@ -139,6 +139,48 @@ func sortFlatReportChanges(changes []*model.HashedChange) {
 	sort.SliceStable(changes, func(i, j int) bool {
 		return compareHashedChanges(changes[i], changes[j]) < 0
 	})
+}
+
+// A shared declaration can be visited through several references. Only
+// combine identical, located observations. Hashes alone omit details such
+// as the document and the per-use effects. Check the full payload only
+// within a run of equal sort keys, which already include both paths.
+func combineReportOccurrences(sorted []*model.HashedChange) []*model.HashedChange {
+	out := sorted[:0]
+	for start := 0; start < len(sorted); {
+		end := start + 1
+		for end < len(sorted) && compareHashedChanges(sorted[start], sorted[end]) == 0 {
+			end++
+		}
+		group := sorted[start:end]
+		start = end
+		if len(group) == 1 {
+			out = append(out, group[0])
+			continue
+		}
+		seen := make(map[string]*model.HashedChange)
+		for _, c := range group {
+			ctx := c.Context
+			if ctx == nil || ctx.OriginalLine == nil && ctx.NewLine == nil {
+				out = append(out, c)
+				continue
+			}
+			data, err := c.Change.MarshalJSON()
+			if err != nil {
+				// Leave the original payload for the report encoder to diagnose.
+				out = append(out, c)
+				continue
+			}
+			if first := seen[string(data)]; first != nil {
+				first.Occurrences = max(1, first.Occurrences) + 1
+				continue
+			}
+			seen[string(data)] = c
+			out = append(out, c)
+		}
+	}
+	clear(sorted[len(out):])
+	return out
 }
 
 func compareHashedChanges(left, right *model.HashedChange) int {
