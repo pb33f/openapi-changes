@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	wcModel "github.com/pb33f/libopenapi/what-changed/model"
@@ -109,4 +110,40 @@ func TestReportFormats_CountSeparateBranchesOnOneLine(t *testing.T) {
 	summary, _, _, err := renderSummary(commits, nil, false, true, false, summaryStyles{})
 	require.NoError(t, err)
 	require.Contains(t, summary, "2 Breaking changes out of 2")
+}
+
+func TestReportFormats_SameNameParameterImpacts(t *testing.T) {
+	const query = `{"in":"query","name":"amount","description":"before","schema":{"type":"integer"}}`
+	const header = `{"in":"header","name":"amount","description":"before","schema":{"type":"integer"}}`
+	var first map[string]string
+	for _, params := range []string{query + "," + header, header + "," + query} {
+		dir := t.TempDir()
+		before := `{"openapi":"3.1.0","info":{"title":"Ledger","version":"1"},"paths":{"/ledger":{"parameters":[` + params + `],"get":{"responses":{"200":{"description":"OK"}}}}}}`
+		left, right := filepath.Join(dir, "before.json"), filepath.Join(dir, "after.json")
+		require.NoError(t, os.WriteFile(left, []byte(before), 0600))
+		require.NoError(t, os.WriteFile(right, []byte(strings.ReplaceAll(before, "before", "after")), 0600))
+		report, err := runLeftRightReport(left, right, summaryOpts{noColor: true}, nil)
+		require.NoError(t, err)
+		require.Equal(t, 2, report.Summary["paths"].Total)
+		payload, err := json.Marshal(report.Changes)
+		require.NoError(t, err)
+		var edits []struct{ Path, RawPath, ImpactHash string }
+		require.NoError(t, json.Unmarshal(payload, &edits))
+		require.Len(t, edits, 2)
+		ids := make(map[string]string)
+		for _, edit := range edits {
+			require.NotEmpty(t, edit.ImpactHash)
+			ids[edit.Path] = edit.ImpactHash
+		}
+		const path = "$.paths['/ledger'].parameters"
+		require.ElementsMatch(t, []string{path + "[0]", path + "[1]"}, []string{edits[0].RawPath, edits[1].RawPath})
+		require.Contains(t, ids, path+"['header=amount']")
+		require.Contains(t, ids, path+"['query=amount']")
+		require.NotEqual(t, edits[0].ImpactHash, edits[1].ImpactHash)
+		if first == nil {
+			first = ids
+		} else {
+			require.Equal(t, first, ids)
+		}
+	}
 }

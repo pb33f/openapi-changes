@@ -37,6 +37,9 @@ Located edits also carry `impactHash`, a SHA-256 digest of the resource, semanti
 path, reference, edit type, property, values, typed encodings and ordered use
 outcomes. Source coordinates do not affect this digest. Parameter locations
 and names identify a use even if its array index changes.
+When two parameters share a name, the normalized path includes the location,
+for example `parameters['header=amount']` and `parameters['query=amount']`.
+A unique name keeps its existing path. `rawPath` retains the array index.
 
 A composition addition or removal includes the canonical branch in
 `newEncoded` or `originalEncoded`. This includes the authored `$ref` when
