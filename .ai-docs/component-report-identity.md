@@ -43,3 +43,8 @@ For a direct comparison with distinct root bytes at the same size threshold,
 the CLI builds the original model while Doctor walks the revised model.
 It waits for the walk before comparison or cleanup, including when the
 original fails to build. Identical roots still check for external references.
+
+Once both builders finish, direct comparisons that used the parallel walk
+sample Go heap object bytes. At 1 GiB or above, a collection reclaims
+temporary builder data before comparison. This check runs before acquiring
+the rule lock. It does not change the Go memory limit or GC percentage.
