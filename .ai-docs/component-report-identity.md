@@ -48,3 +48,9 @@ Once both builders finish, direct comparisons that used the parallel walk
 sample Go heap object bytes. At 1 GiB or above, a collection reclaims
 temporary builder data before comparison. This check runs before acquiring
 the rule lock. It does not change the Go memory limit or GC percentage.
+
+For large direct inputs with separate configurations, the CLI can parse
+the modified OpenAPI JSON root while it parses the original. A root marker
+only selects the scheduling path. The native parser validates the input.
+Original errors keep priority. Explicit schemas, directory reads and
+schema fallback keep their original order.
