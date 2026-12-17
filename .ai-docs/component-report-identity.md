@@ -1,10 +1,20 @@
 # Component identity in reports
 
-`summary`, `markdown-report`, and `html-report` use the shared
+`summary`, JSON report sections, `markdown-report`, and `html-report` use the shared
 `internal/changecounts.Deduplicate` helper for their counts and change lists.
 The helper keeps one change per semantic edit: the JSONPath, property, change
 type, and values together. Two edits to one property, such as an enum addition
 and removal, stay separate so a breaking change is never hidden.
+
+Composition members added or removed at the same parent path use their source
+document, line and column to distinguish branches. Separate members without
+locations remain separate. The semantic tree can group several edits in one
+line and counts each member in its statistics.
+
+A comparison with support for shared examples reports edits to retained local
+example declarations once under `components.examples`. Inline and retargeted
+examples remain with their parent. JSON keeps raw occurrences supplied by
+the comparator. Section counts use the same unique edits as the summary.
 
 Doctor reports component additions and removals at `$.components`, with the
 category in `property` and the component name in `new` or `original`. Before

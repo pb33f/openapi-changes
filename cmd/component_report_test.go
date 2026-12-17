@@ -79,3 +79,34 @@ func TestComponentReports_PreserveEachComponent(t *testing.T) {
 		})
 	}
 }
+
+func TestReportFormats_CountSeparateBranchesOnOneLine(t *testing.T) {
+	dir := t.TempDir()
+	spec := func(name, branches string) string {
+		path := filepath.Join(dir, name+".json")
+		doc := `{"openapi":"3.1.0","info":{"title":"Membership","version":"1"},"paths":{},"components":{"schemas":{"Member":{"anyOf":[{"type":"integer"}` + branches + `]}}}}`
+		require.NoError(t, os.WriteFile(path, []byte(doc), 0600))
+		return path
+	}
+	left, right := spec("before", `,{"type":"object"},{"type":"string"}`), spec("after", "")
+	opts := summaryOpts{noColor: true}
+	report, err := runLeftRightReport(left, right, opts, nil)
+	require.NoError(t, err)
+	require.Len(t, report.Changes, 2)
+	require.Equal(t, 2, report.Summary["components"].Total)
+	require.Equal(t, 2, report.Summary["components"].Breaking)
+	require.NotEqual(t, *report.Changes[0].Context.OriginalColumn, *report.Changes[1].Context.OriginalColumn)
+	commits, err := loadLeftRightCommits(left, right, opts)
+	require.NoError(t, err)
+	items, err := buildHTMLReportItems(commits, nil)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Equal(t, 2, items[0].Summary.TotalChanges)
+	require.Equal(t, 2, items[0].Summary.Removals)
+	markdown, err := renderCommitMarkdown(commits[0], nil, false)
+	require.NoError(t, err)
+	require.Contains(t, markdown, "**2** changes detected, **2**")
+	summary, _, _, err := renderSummary(commits, nil, false, true, false, summaryStyles{})
+	require.NoError(t, err)
+	require.Contains(t, summary, "2 Breaking changes out of 2")
+}
