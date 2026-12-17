@@ -43,7 +43,7 @@ func Deduplicate(changes []*wcModel.Change) []*wcModel.Change {
 			originalEncoded: change.OriginalEncoded, newEncoded: change.NewEncoded,
 			reference: change.Reference, changeType: change.ChangeType, breaking: change.Breaking,
 		}
-		if path == "" {
+		if path == "" || compositionMember(change) {
 			if position, ok := changePosition(change.Context); ok {
 				key.position = position
 			} else {
@@ -62,6 +62,16 @@ func Deduplicate(changes []*wcModel.Change) []*wcModel.Change {
 		result = append(result, change)
 	}
 	return result
+}
+
+// The parent path is shared by all added or removed members. A source
+// location distinguishes branches even when a document has a single line.
+func compositionMember(ch *wcModel.Change) bool {
+	switch ch.Property {
+	case "anyOf", "oneOf", "allOf", "prefixItems":
+		return ch.ChangeType == wcModel.ObjectAdded || ch.ChangeType == wcModel.ObjectRemoved
+	}
+	return false
 }
 
 func changePosition(context *wcModel.ChangeContext) (sourcePosition, bool) {

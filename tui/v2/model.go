@@ -17,6 +17,7 @@ import (
 	v3 "github.com/pb33f/doctor/model/high/v3"
 	"github.com/pb33f/doctor/terminal"
 	whatChangedModel "github.com/pb33f/libopenapi/what-changed/model"
+	"github.com/pb33f/openapi-changes/internal/changecounts"
 	"github.com/pb33f/openapi-changes/model"
 )
 
@@ -442,12 +443,7 @@ func (m *ConsoleModel) loadActiveCommit() {
 		return
 	}
 	ctr, root := comparison.Changerator, comparison.Root
-	var counts commitCounts
-	if ctr.ChangeReport != nil {
-		counts = commitCounts{ctr.ChangeReport.TotalChanges(), ctr.ChangeReport.TotalBreakingChanges()}
-	} else if ctr.Config != nil && ctr.Config.DocumentChanges != nil {
-		counts = commitCounts{ctr.Config.DocumentChanges.TotalChanges(), ctr.Config.DocumentChanges.TotalBreakingChanges()}
-	}
+	counts := distinctCommitCounts(ctr.DeduplicateChanges())
 	m.counts[commit.Hash] = counts
 	m.refreshCommitRows()
 
@@ -760,8 +756,9 @@ func buildCommitRows(commits []*model.Commit, highlightedIdx int, styles console
 			changes = fmt.Sprint(count.total)
 			breaking = fmt.Sprint(count.breaking)
 		} else if c.Changes != nil {
-			changes = fmt.Sprint(c.Changes.TotalChanges())
-			breaking = fmt.Sprint(c.Changes.TotalBreakingChanges())
+			count := distinctCommitCounts(changecounts.Deduplicate(c.Changes.GetAllChanges()))
+			changes = fmt.Sprint(count.total)
+			breaking = fmt.Sprint(count.breaking)
 		}
 		changes = centerColumnText(changes, changesColWidth)
 		breaking = centerColumnText(breaking, breakingColWidth)
@@ -796,4 +793,9 @@ func commitTableStyles(iw int, styles consoleStyles) table.Styles {
 			Padding(0, 1),
 		Selected: styles.selectedRow.Width(iw),
 	}
+}
+
+func distinctCommitCounts(changes []*whatChangedModel.Change) commitCounts {
+	counts := changecounts.FromChanges(changes)
+	return commitCounts{counts.Total, counts.Breaking}
 }
