@@ -99,8 +99,8 @@ github.com/muesli/cancelreader v0.2.2 h1:3I4Kt4BQjOR54NavqnDogx/MIoWBFa0StPA8ELU
 github.com/muesli/cancelreader v0.2.2/go.mod h1:3XuTXfFS2VjM+HTLZY9Ak0l6eUKfijIfMUZ4EgX0QYo=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
-github.com/pb33f/doctor v0.0.92-0.20261217171104-a3fba88a8d71 h1:zsxzgOJ0roQ27iS2Slw6hOphnzBeONs9Mf3R2mxSLTg=
-github.com/pb33f/doctor v0.0.92-0.20261217171104-a3fba88a8d71/go.mod h1:bhhiNvphhrba1Aw0NRVBBA0od8y438Ya9oW8hqdJN/Q=
+github.com/pb33f/doctor v0.0.92-0.20261217204600-fab73f1fd60a h1:wbmFYCqV/MgE9dp9IsAMXKeKYXILDdZTXgy8Bp+v884=
+github.com/pb33f/doctor v0.0.92-0.20261217204600-fab73f1fd60a/go.mod h1:tVTixvzKdWy2EqrZpw2AoGNOGb5XhA8JUJUs5SCuUys=
 github.com/pb33f/go-yaml v0.2.0 h1:t9fYMVk2BGlBIu6L07gryB+gOWt8rjEJO7e/jdBSqCo=
 github.com/pb33f/go-yaml v0.2.0/go.mod h1:QvWdkHP5VjFYAeHMQUkaPQqREaQnBNOXmWzAjNrnSdo=
 github.com/pb33f/jsonpath v0.8.5 h1:wsbwJbz6MPUTy5fAtiIlOyQb3oblaa5M7qjtdz6orPw=
@@ -109,8 +109,8 @@ github.com/pb33f/jsonschema/v6 v6.0.3 h1:TMIkE1xCmnF8Cy+anIBs+r4ASfGtwzfFxYsrrIn
 github.com/pb33f/jsonschema/v6 v6.0.3/go.mod h1:cYPShw+w1Jrs0YgpE2rk1FLdIAsKfWcotv/54G6ddFo=
 github.com/pb33f/libasyncapi v0.0.7 h1:0CTUZwjQm4Fya6Znb7q/1kBWvp/92v5CaB9T55zJMiA=
 github.com/pb33f/libasyncapi v0.0.7/go.mod h1:OcM42Lo3J4F9Tz55RZIOxcAubOv1BGRg9gy8Sp36skk=
-github.com/pb33f/libopenapi v0.45.6-0.20261217170526-1499e0d52408 h1:03ZpUbYKI7uzhFIBkJyDvnDJQZ0xJ1XOCYb3h4MTSds=
-github.com/pb33f/libopenapi v0.45.6-0.20261217170526-1499e0d52408/go.mod h1:qc4yBbHIBbkKuPdxBCe10I1jUoTJ+/KY8jzyZZljhlk=
+github.com/pb33f/libopenapi v0.45.6-0.20261217204356-6c8e646f6f5d h1:1NeDQr9BsUYZ7mqNafdtcj/DRRCHPpAiK2Tmn6lPzbI=
+github.com/pb33f/libopenapi v0.45.6-0.20261217204356-6c8e646f6f5d/go.mod h1:qc4yBbHIBbkKuPdxBCe10I1jUoTJ+/KY8jzyZZljhlk=
 github.com/pb33f/ordered-map/v2 v2.3.2 h1:wDyaZ2Pv9QLh64X4utCeD5Zoi9nIv2aW3lwv172O5PQ=
 github.com/pb33f/ordered-map/v2 v2.3.2/go.mod h1:1OhFrXu3OYw3kM+FXF+Ug3ugmmZ9LE8z0JfQMLvtV0w=
 github.com/pb33f/testify v0.1.1 h1:mnHe7uxKt8dyNYEGUspow72VjD264DB5rOJq4bz5tJw=
