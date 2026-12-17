@@ -90,8 +90,7 @@ func runLeftRightReport(left, right string, opts summaryOpts, breakingConfig *wh
 	// The flat report owns its output. Let the encoder reuse the space
 	// occupied by both input models and the graph on large comparisons.
 	// Small reports cost less to encode than a forced collection.
-	const largeInputBytes = 2 << 20
-	large := commit.Document != nil && len(commit.OldData)+len(commit.Data) >= largeInputBytes
+	large := commit.Document != nil && len(commit.OldData)+len(commit.Data) >= largeDirectInputBytes
 	flat, err := flattenDirectCommit(commit, breakingConfig)
 	if err != nil || flat == nil {
 		return nil, err

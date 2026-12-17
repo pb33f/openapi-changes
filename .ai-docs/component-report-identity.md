@@ -38,3 +38,8 @@ garbage collection before encoding. This lets the JSON buffers reuse the
 graph's memory. Small reports, unchanged inputs, history and other commands
 keep their existing collection schedule. The output fields and hashes stay
 the same.
+
+For a direct comparison with distinct root bytes at the same size threshold,
+the CLI builds the original model while Doctor walks the revised model.
+It waits for the walk before comparison or cleanup, including when the
+original fails to build. Identical roots still check for external references.
