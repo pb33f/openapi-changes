@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/pb33f/doctor/changerator"
 	drModel "github.com/pb33f/doctor/model"
@@ -66,6 +67,8 @@ func (r *changeratorResult) Release() {
 		r.RightDrDoc.Release()
 	}
 }
+
+const largeDirectInputBytes = 2 << 20
 
 // runChangerator builds doctor models, runs the changerator, and returns the
 // resulting comparison bundle. It returns nil, nil when the commit has no
@@ -139,20 +142,34 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 	if err != nil {
 		return nil, modelBuildError("modified", commitSourceLabel(commit, true), err)
 	}
+	// The original index and the revised graph have independent owners.
+	// Overlap the two builds only for large, distinct direct inputs. The
+	// comparison and cleanup both wait for the walker to finish.
+	var rightDrDoc *drModel.DrDocument
+	buildGraph := func() { rightDrDoc = drModel.NewDrDocumentAndGraph(rightModel) }
+	parallel := rightModel != nil && commit.Synthetic && len(commit.OldData)+len(commit.Data) >= largeDirectInputBytes &&
+		!bytes.Equal(commit.Data, commit.OldData)
+	var walk sync.WaitGroup
+	if parallel {
+		walk.Go(buildGraph)
+	}
 	leftModel, err := commit.OldDocument.BuildV3Model()
-	if err != nil {
-		return nil, modelBuildError("original", commitSourceLabel(commit, false), err)
-	}
-	if isSelfContainedIdenticalComparison(commit) {
-		return nil, nil
-	}
-
-	// Changerator compares both source models, then walks only the modified
-	// graph to place changes. The original model still owns its source index.
-	if leftModel == nil || rightModel == nil {
+	walk.Wait()
+	if err != nil || leftModel == nil || rightModel == nil {
+		if rightDrDoc != nil {
+			rightDrDoc.Release()
+		}
+		if err != nil {
+			return nil, modelBuildError("original", commitSourceLabel(commit, false), err)
+		}
 		return nil, fmt.Errorf("failed to create DrDocument models")
 	}
-	rightDrDoc := drModel.NewDrDocumentAndGraph(rightModel)
+	if !parallel {
+		if isSelfContainedIdenticalComparison(commit) {
+			return nil, nil
+		}
+		buildGraph()
+	}
 	if rightDrDoc == nil {
 		return nil, fmt.Errorf("failed to create DrDocument models")
 	}

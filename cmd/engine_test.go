@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -114,4 +115,20 @@ func TestRunChangeratorUsesOriginalSourceAndModifiedGraph(t *testing.T) {
 	require.Equal(t, "New", change.New)
 	require.Equal(t, 3, *change.Context.OriginalLine)
 	require.Equal(t, 3, *change.Context.NewLine)
+}
+
+func TestRunChangeratorLargeOriginalBuildError(t *testing.T) {
+	valid, broken := createBrokenReferenceSpecPair(t)
+	data, err := os.ReadFile(valid)
+	require.NoError(t, err)
+	data = append(data, "# "+strings.Repeat("x", largeDirectInputBytes)+"\n"...)
+	require.NoError(t, os.WriteFile(valid, data, 0600))
+
+	report, err := runLeftRightReport(broken, valid, summaryOpts{}, nil)
+	require.Nil(t, report)
+	require.ErrorContains(t, err, "building original model")
+
+	report, err = runLeftRightReport(valid, valid, summaryOpts{}, nil)
+	require.NoError(t, err)
+	require.Nil(t, report)
 }
