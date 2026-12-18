@@ -16,7 +16,7 @@ import (
 	"github.com/pb33f/testify/require"
 )
 
-// TestPetstoreRegressionCounts checks the same edits as the report formats.
+// TestPetstoreRegressionCounts checks the report totals in AGENTS.md.
 // The two added status values widen both response enums. They account for the
 // two additional breaks relative to the 19 reported by libopenapi v0.45.5.
 func TestPetstoreRegressionCounts(t *testing.T) {
