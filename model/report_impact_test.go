@@ -1,4 +1,4 @@
-// Copyright 2026 Princess B33f Heavy Industries / Dave Shanley
+// Copyright 2026 Princess Beef Heavy Industries, LLC / Dave Shanley
 // SPDX-License-Identifier: Apache-2.0
 
 package model
@@ -40,7 +40,8 @@ func TestImpactHash(t *testing.T) {
 func TestImpactHashUses(t *testing.T) {
 	c := &HashedChange{Change: &changes.Change{Path: "$.components.schemas['State']"}}
 	hash := func(at, effect string) string {
-		h, err := c.impactHash([]any{map[string]any{"at": at, "identity": "/parameters/query=state", "flow": "output", "effect": effect}})
+		c.Uses = &[]changes.ChangeUse{{At: at, Identity: "/parameters/query=state", Flow: "output", Effect: effect}}
+		h, err := c.impactHash()
 		require.NoError(t, err)
 		return h
 	}
@@ -76,4 +77,27 @@ func TestImpactHashDistinguishesAlternativesAtOneLocation(t *testing.T) {
 	const ref = `{"$ref":"#/components/schemas/mandate"}`
 	require.Equal(t, hash(ref, 10), hash(ref, 100))
 	require.NotEqual(t, hash(ref, 10), hash(`{"maxLength":5000,"type":"string"}`, 10))
+}
+
+func TestImpactHashPreservesMemberIdentity(t *testing.T) {
+	hash := func(c changes.Change) string {
+		row := HashedChange{Change: &c}
+		h, err := row.impactHash()
+		require.NoError(t, err)
+		return h
+	}
+	a := changes.Change{Path: "$.parameters", ParameterIn: "query", New: "amount"}
+	b := a
+	b.ParameterIn = "header"
+	require.NotEqual(t, hash(a), hash(b))
+	a = changes.Change{Path: "$.items", Property: "prefixItems", TupleIndex: new(1)}
+	b = a
+	b.TupleIndex = new(2)
+	require.NotEqual(t, hash(a), hash(b))
+	a = changes.Change{Path: "$.required", SchemaResource: "tmp-a.json"}
+	b = a
+	b.SchemaResource = "tmp-b.json"
+	require.NotEqual(t, hash(a), hash(b))
+	a.ImplicitSchemaResource, b.ImplicitSchemaResource = true, true
+	require.Equal(t, hash(a), hash(b))
 }

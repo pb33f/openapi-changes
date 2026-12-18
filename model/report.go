@@ -4,7 +4,6 @@
 package model
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -25,55 +24,58 @@ type HashedChange struct {
 
 // MarshalJSON adds a position-independent impactHash for edits with a semantic path.
 func (hc *HashedChange) MarshalJSON() ([]byte, error) {
-	changeJson, err := hc.Change.MarshalJSON()
-
+	row, err := hc.Change.MarshalJSON()
 	if err != nil {
 		return nil, err
 	}
-
-	var data map[string]interface{}
-
-	decoder := json.NewDecoder(bytes.NewReader(changeJson))
-	decoder.UseNumber()
-	err = decoder.Decode(&data)
-	if err != nil {
-		return nil, err
-	}
-
-	data["changeHash"] = hc.ChangeHash
+	extra := struct {
+		ChangeHash string `json:"changeHash"`
+		ImpactHash string `json:"impactHash,omitempty"`
+		RawPath    string `json:"rawPath,omitempty"`
+	}{ChangeHash: hc.ChangeHash, RawPath: hc.RawPath}
 	if hc.Path != "" {
-		hash, err := hc.impactHash(data["uses"])
+		extra.ImpactHash, err = hc.impactHash()
 		if err != nil {
 			return nil, err
 		}
-		data["impactHash"] = hash
 	}
-	if hc.RawPath != "" {
-		data["rawPath"] = hc.RawPath
+	fields, err := json.Marshal(extra)
+	if err != nil {
+		return nil, err
 	}
-
-	return json.Marshal(data)
+	// Change.MarshalJSON always returns a nonempty object. Append only
+	// the report fields so large use lists are encoded once.
+	row[len(row)-1] = ','
+	return append(row, fields[1:]...), nil
 }
 
-// The comparator orders uses by identity. Include the effective outcomes in
-// that order and omit line numbers, columns and positional parameter indexes.
-// Read the wire fields so reports from older comparators remain valid too.
-func (hc *HashedChange) impactHash(uses any) (string, error) {
-	list, _ := uses.([]any)
-	sites := make([][5]any, 0, len(list))
-	for _, entry := range list {
-		use, ok := entry.(map[string]any)
-		if !ok {
-			return "", fmt.Errorf("invalid change use at %s", hc.Path)
+// The v1 payload uses stable identities and effective outcomes, independent
+// of output detail, source positions, and positional parameter indexes.
+func (hc *HashedChange) impactHash() (string, error) {
+	uses := hc.GetUses()
+	sites := make([][5]any, len(uses))
+	for i := range uses {
+		u := &uses[i]
+		at := u.Identity
+		if at == "" {
+			at = u.At
 		}
-		at := use["identity"]
-		if at == nil {
-			at = use["at"]
+		var refs []string
+		if len(u.References) > 0 {
+			refs = u.References
 		}
-		sites = append(sites, [5]any{at, use["flow"], use["effect"], use["breaking"], use["references"]})
+		sites[i] = [5]any{at, u.Flow, u.Effect, u.Breaking, refs}
 	}
-	payload, err := json.Marshal([]any{"v1", hc.SchemaResource, hc.Path, hc.Reference, hc.Property, hc.ChangeType,
-		hc.Original, hc.New, hc.OriginalEncoded, hc.NewEncoded, sites})
+	resource := hc.SchemaResource
+	if hc.ImplicitSchemaResource {
+		resource = ""
+	}
+	identity := []any{"v1", resource, hc.Path, hc.Reference, hc.Property, hc.ChangeType,
+		hc.Original, hc.New, hc.OriginalEncoded, hc.NewEncoded, sites}
+	if hc.ParameterIn != "" || hc.TupleIndex != nil {
+		identity = append(identity, hc.ParameterIn, hc.TupleIndex)
+	}
+	payload, err := json.Marshal(identity)
 	if err != nil {
 		return "", err
 	}

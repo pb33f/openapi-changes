@@ -4,93 +4,34 @@
 package changecounts
 
 import (
+	"github.com/pb33f/doctor/changerator/renderer"
+	"slices"
 	"strings"
 
 	wcModel "github.com/pb33f/libopenapi/what-changed/model"
 )
 
-// identity separates distinct edits to one property, such as an enum addition and
-// removal, so a repeat is only ever a second report of the same edit.
-type identity struct {
-	resource, path, property, original, modified string
-	originalEncoded, newEncoded, reference       string
-	changeType                                   int
-	breaking                                     bool
-	// Changes without a semantic path are identified by their source position, or
-	// by the change itself when that is unknown too.
-	position  sourcePosition
-	unlocated *wcModel.Change
-}
-
-type sourcePosition struct {
-	document                                         string
-	originalLine, originalColumn, newLine, newColumn int
-}
-
-// Deduplicate keeps one change per semantic edit. Component additions and removals
-// use the component name, since doctor reports those changes at the shared
-// $.components path. The input changes are not modified.
+// Deduplicate uses Doctor's edit identity after qualifying component paths.
+// Only normalized rows need copies. The original report remains unchanged.
 func Deduplicate(changes []*wcModel.Change) []*wcModel.Change {
-	seen := make(map[identity]struct{}, len(changes))
-	result := make([]*wcModel.Change, 0, len(changes))
-	for _, change := range changes {
-		if change == nil {
+	var normalized []*wcModel.Change
+	for i, ch := range changes {
+		if ch == nil {
 			continue
 		}
-		path := componentPath(change)
-		key := identity{
-			resource: change.SchemaResource, path: path, property: change.Property, original: change.Original, modified: change.New,
-			originalEncoded: change.OriginalEncoded, newEncoded: change.NewEncoded,
-			reference: change.Reference, changeType: change.ChangeType, breaking: change.Breaking,
-		}
-		if path == "" || compositionMember(change) {
-			if position, ok := changePosition(change.Context); ok {
-				key.position = position
-			} else {
-				key.unlocated = change
+		if path := componentPath(ch); path != ch.Path {
+			if normalized == nil {
+				normalized = slices.Clone(changes)
 			}
+			row := *ch
+			row.Path = path
+			normalized[i] = &row
 		}
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		if path != change.Path {
-			copy := *change
-			copy.Path = path
-			change = &copy
-		}
-		result = append(result, change)
 	}
-	return result
-}
-
-// The parent path is shared by all added or removed members. A source
-// location distinguishes branches even when a document has a single line.
-func compositionMember(ch *wcModel.Change) bool {
-	switch ch.Property {
-	case "anyOf", "oneOf", "allOf", "prefixItems":
-		return ch.ChangeType == wcModel.ObjectAdded || ch.ChangeType == wcModel.ObjectRemoved
+	if normalized != nil {
+		changes = normalized
 	}
-	return false
-}
-
-func changePosition(context *wcModel.ChangeContext) (sourcePosition, bool) {
-	if context == nil || (context.OriginalLine == nil && context.NewLine == nil) {
-		return sourcePosition{}, false
-	}
-	value := func(number *int) int {
-		if number == nil {
-			return -1
-		}
-		return *number
-	}
-	return sourcePosition{
-		document:       context.DocumentLocation,
-		originalLine:   value(context.OriginalLine),
-		originalColumn: value(context.OriginalColumn),
-		newLine:        value(context.NewLine),
-		newColumn:      value(context.NewColumn),
-	}, true
+	return renderer.DeduplicateChanges(changes)
 }
 
 func componentPath(change *wcModel.Change) string {
