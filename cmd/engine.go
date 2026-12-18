@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -17,6 +18,8 @@ import (
 	v3 "github.com/pb33f/doctor/model/high/v3"
 	"github.com/pb33f/go-yaml"
 	asyncRules "github.com/pb33f/libasyncapi/what-changed/model"
+	"github.com/pb33f/libopenapi"
+	high "github.com/pb33f/libopenapi/datamodel/high/v3"
 	"github.com/pb33f/libopenapi/jsonschema"
 	whatChanged "github.com/pb33f/libopenapi/what-changed"
 	whatChangedModel "github.com/pb33f/libopenapi/what-changed/model"
@@ -140,40 +143,24 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		return nil, nil
 	}
 
-	rightModel, err := commit.Document.BuildV3Model()
+	rightModel, err := guardBuild(commit.Document.BuildV3Model)
 	if err != nil {
 		return nil, modelBuildError("modified", commitSourceLabel(commit, true), err)
 	}
-	// The original index and the revised graph have independent owners.
-	// Overlap the two builds only for large, distinct direct inputs. The
-	// comparison and cleanup both wait for the walker to finish.
-	var rightDrDoc *drModel.DrDocument
-	buildGraph := func() { rightDrDoc = drModel.NewDrDocumentAndGraph(rightModel) }
-	parallel := rightModel != nil && commit.Synthetic && len(commit.OldData)+len(commit.Data) >= largeDirectInputBytes &&
-		!bytes.Equal(commit.Data, commit.OldData)
-	var walk sync.WaitGroup
-	if parallel {
-		walk.Go(buildGraph)
-	}
-	leftModel, err := commit.OldDocument.BuildV3Model()
-	walk.Wait()
-	if err != nil || leftModel == nil || rightModel == nil {
-		if rightDrDoc != nil {
-			rightDrDoc.Release()
-		}
-		if err != nil {
-			return nil, modelBuildError("original", commitSourceLabel(commit, false), err)
-		}
+	if rightModel == nil {
 		return nil, fmt.Errorf("failed to create DrDocument models")
 	}
-	if !parallel {
-		if isSelfContainedIdenticalComparison(commit) {
-			return nil, nil
+	parallel := commit.Synthetic && len(commit.OldData)+len(commit.Data) >= largeDirectInputBytes && !bytes.Equal(commit.Data, commit.OldData)
+	skip := !parallel && isSelfContainedIdenticalComparison(commit)
+	leftModel, rightDrDoc, err := buildComparisonModels(parallel, skip, func() (*libopenapi.DocumentModel[high.Document], error) {
+		model, buildErr := commit.OldDocument.BuildV3Model()
+		if buildErr != nil {
+			return nil, modelBuildError("original", commitSourceLabel(commit, false), buildErr)
 		}
-		buildGraph()
-	}
-	if rightDrDoc == nil {
-		return nil, fmt.Errorf("failed to create DrDocument models")
+		return model, nil
+	}, func() *drModel.DrDocument { return drModel.NewDrDocumentAndGraph(rightModel) })
+	if err != nil || skip {
+		return nil, err
 	}
 
 	if parallel {
@@ -202,6 +189,49 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		DocChanges:  docChanges,
 		RightDrDoc:  rightDrDoc,
 	}, nil
+}
+
+// Recover in the worker itself. The caller cannot recover a panic that
+// crosses a goroutine boundary.
+func guardBuild[T any](build func() (T, error)) (result T, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			if cause, ok := value.(error); ok {
+				err = fmt.Errorf("build panic: %w", cause)
+			} else {
+				err = fmt.Errorf("build panic: %v", value)
+			}
+		}
+	}()
+	return build()
+}
+
+func buildComparisonModels(parallel, skip bool, original func() (*libopenapi.DocumentModel[high.Document], error), graph func() *drModel.DrDocument) (*libopenapi.DocumentModel[high.Document], *drModel.DrDocument, error) {
+	var right *drModel.DrDocument
+	var graphErr error
+	buildGraph := func() {
+		right, graphErr = guardBuild(func() (*drModel.DrDocument, error) { return graph(), nil })
+		if graphErr != nil {
+			graphErr = fmt.Errorf("building modified graph: %w", graphErr)
+		}
+	}
+	var workers sync.WaitGroup
+	if parallel && !skip {
+		workers.Go(buildGraph)
+	}
+	left, leftErr := guardBuild(original)
+	workers.Wait()
+	if !parallel && !skip && leftErr == nil && left != nil {
+		buildGraph()
+	}
+	if leftErr != nil || graphErr != nil || left == nil || !skip && right == nil {
+		right.Release()
+		if leftErr != nil || graphErr != nil {
+			return nil, nil, errors.Join(leftErr, graphErr)
+		}
+		return nil, nil, fmt.Errorf("failed to create DrDocument models")
+	}
+	return left, right, nil
 }
 
 // Both builders leave temporary indexes behind. Only a large heap justifies

@@ -4,6 +4,9 @@
 package cmd
 
 import (
+	"errors"
+	drModel "github.com/pb33f/doctor/model"
+	high "github.com/pb33f/libopenapi/datamodel/high/v3"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,4 +134,34 @@ func TestRunChangeratorLargeOriginalBuildError(t *testing.T) {
 	report, err = runLeftRightReport(valid, valid, summaryOpts{}, nil)
 	require.NoError(t, err)
 	require.Nil(t, report)
+}
+
+func TestComparisonModelFailuresWaitForGraph(t *testing.T) {
+	type original = libopenapi.DocumentModel[high.Document]
+	graphFailure := errors.New("graph failed")
+	leftFailure := errors.New("invalid original")
+	for _, parallel := range []bool{false, true} {
+		_, right, err := buildComparisonModels(parallel, false, func() (*original, error) { return new(original), nil }, func() *drModel.DrDocument { panic(graphFailure) })
+		require.Nil(t, right)
+		require.ErrorIs(t, err, graphFailure)
+		require.ErrorContains(t, err, "building modified graph")
+	}
+	started := make(chan struct{})
+	proceed := make(chan struct{})
+	built := &drModel.DrDocument{V3Document: &v3.Document{}}
+	_, right, err := buildComparisonModels(true, false, func() (*original, error) {
+		<-started
+		close(proceed)
+		return nil, leftFailure
+	}, func() *drModel.DrDocument {
+		close(started)
+		<-proceed
+		return built
+	})
+	require.ErrorIs(t, err, leftFailure)
+	require.Nil(t, right)
+	require.Nil(t, built.V3Document, "the graph was released after a failed original")
+	_, _, err = buildComparisonModels(true, false, func() (*original, error) { panic(leftFailure) }, func() *drModel.DrDocument { panic("graph failure") })
+	require.ErrorIs(t, err, leftFailure)
+	require.ErrorContains(t, err, "graph failure")
 }
