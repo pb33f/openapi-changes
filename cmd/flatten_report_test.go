@@ -265,3 +265,22 @@ func TestFlattenReportCountsExactLocatedOccurrences(t *testing.T) {
 	assert.Equal(t, 1, seen)
 	assert.Len(t, report.Commit.AllChanges().GetAllChanges(), 7)
 }
+
+func TestFlattenReportPreservesUsesHiddenByDisplayMode(t *testing.T) {
+	for _, mode := range []wcModel.UseDetail{wcModel.UsesAll, wcModel.UsesSummary, wcModel.UsesNone} {
+		edit := func(at string) *wcModel.Change {
+			return &wcModel.Change{Path: "$.components.schemas.Order", Property: "maximum", ChangeType: wcModel.Modified,
+				Original: "10", New: "9", Breaking: true, Context: &wcModel.ChangeContext{NewLine: new(7)}, UseDetail: mode,
+				Uses: &[]wcModel.ChangeUse{{At: at, Flow: wcModel.FlowInput, Effect: wcModel.EffectNarrowed, Breaking: true}}}
+		}
+		changes := []*wcModel.Change{edit("/paths/first"), edit("/paths/second"), edit("/paths/first")}
+		doc := &wcModel.DocumentChanges{PropertyChanges: wcModel.NewPropertyChanges(changes)}
+		flat := FlattenReport(&openapiModel.Report{Commit: &openapiModel.Commit{Changes: doc}})
+		if assert.Len(t, flat.Changes, 2) {
+			assert.Equal(t, 2, flat.Changes[0].Occurrences)
+			assert.Equal(t, mode, flat.Changes[0].UseDetail)
+			assert.NotEqual(t, flat.Changes[0].GetUses()[0].At, flat.Changes[1].GetUses()[0].At)
+			assert.Zero(t, changes[0].Occurrences)
+		}
+	}
+}

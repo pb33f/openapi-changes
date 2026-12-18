@@ -165,7 +165,11 @@ func combineReportOccurrences(sorted []*model.HashedChange) []*model.HashedChang
 				out = append(out, c)
 				continue
 			}
-			data, err := c.Change.MarshalJSON()
+			// Output detail is a display choice. Compare all evidence, even
+			// if a library caller requested rollups before flattening.
+			full := *c.Change
+			full.UseDetail = wcModel.UsesAll
+			data, err := full.MarshalJSON()
 			if err != nil {
 				// Leave the original payload for the report encoder to diagnose.
 				out = append(out, c)
@@ -187,6 +191,20 @@ func compareHashedChanges(left, right *model.HashedChange) int {
 	if left != nil && right != nil && left.Change != nil && right.Change != nil {
 		if diff := cmp.Compare(left.SchemaResource, right.SchemaResource); diff != 0 {
 			return diff
+		}
+		if diff := cmp.Compare(left.ParameterIn, right.ParameterIn); diff != 0 {
+			return diff
+		}
+		if left.TupleIndex != nil || right.TupleIndex != nil {
+			if left.TupleIndex == nil {
+				return -1
+			}
+			if right.TupleIndex == nil {
+				return 1
+			}
+			if diff := cmp.Compare(*left.TupleIndex, *right.TupleIndex); diff != 0 {
+				return diff
+			}
 		}
 	}
 	if diff := cmp.Compare(changePath(left), changePath(right)); diff != 0 {
