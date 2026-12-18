@@ -45,13 +45,15 @@ category while removing repeated occurrences of the same component change.
 The HTML summary, statistics table, history chart, and standard graph change
 list use this same list. The raw doctor tree remains intact for the document
 view and the separate explorer graph. Machine-readable `report` retains the original engine paths and `changeHash`.
-Located edits also carry `impactHash`, a SHA-256 digest of the resource, semantic
+Every edit with a nonempty `path` also carries `impactHash`, even without source coordinates.
+An edit with an empty path omits that field. The SHA-256 digest covers the resource, semantic
 path, reference, edit type, property, values, typed encodings and ordered use
 outcomes. Source coordinates do not affect this digest. Parameter locations
 and names identify a use even if its array index changes.
 When two parameters share a name, the normalized path includes the location,
 for example `parameters['header=amount']` and `parameters['query=amount']`.
-A unique name keeps its existing path. `rawPath` retains the array index.
+A literal name that could collide with such a key also gets a location prefix.
+Other unique names keep their existing paths. `rawPath` retains the array index.
 
 A composition addition or removal includes the canonical branch in
 `newEncoded` or `originalEncoded`. This includes the authored `$ref` when
@@ -63,7 +65,13 @@ mapping or moving it to another line preserves its impact identifier.
 the occurrence count. Read a missing `occurrences` as one when counting raw
 observations. Count the entries in `uses` for affected contract locations.
 
-Use-aware comparison emits one `uses` list per edit. Each entry includes a JSON
+An added or removed parameter includes `parameterIn`. A tuple addition or
+removal includes the zero-based `tupleIndex`. Both participate in the impact
+digest. A standalone root without `$id` retains its filename for display and
+source lookup. That filename is excluded from the impact digest. Collection
+resources and declared identifiers remain distinct.
+
+With `--uses all`, the report emits one `uses` list per edit with known uses. Each entry includes a JSON
 Pointer, provider input or output, effective change, source locations and the
 default breaking verdict for that use. A rule override can change the edit's
 final verdict. The summary counts the edit once.
@@ -75,16 +83,39 @@ The component section has 10 changes and 5 breaks.
 `cmd/component_report_test.go` covers additions and removals
 across component categories through HTML, summary, and Markdown reports.
 
+## Section keys and use detail
+
+Read all entries of `reportSummary` as a map. Older consumers that only
+read `paths` or a fixed list of section names will miss external edits
+and extensions. For example, a change to a root extension and edits to a
+referenced file and one of its fragments can produce these separate keys.
+
+```json
+{
+  "extensions": {"totalChanges": 1, "breakingChanges": 0},
+  "./schemas/amount.json": {"totalChanges": 1, "breakingChanges": 1},
+  "./schemas/amount.json#/properties/inner": {"totalChanges": 1, "breakingChanges": 1}
+}
+```
+
+Treat each key as opaque. Sum each section once. Use `schemaResource` and
+`path` on the corresponding edits to open their sources. This also applies
+to component and webhook changes.
+
+JSON defaults to `--uses all` for existing report consumers. Offline HTML
+defaults to `--uses summary`. This replaces each use list with a `useSummary`
+object keyed by `input` and `output` where present. Each entry gives
+`total`, `breaking` and counts by effect in `effects`. Use `--uses none` to
+omit both fields. All modes classify every use and keep the same hashes,
+section counts and breaking verdicts.
+
 ## Direct JSON reports on large OpenAPI files
 
-After flattening a nonempty comparison, the CLI releases the parsed inputs
-and the Doctor graph. At 2 MiB or more of combined root input it runs one
-garbage collection before encoding. This lets the JSON buffers reuse the
-graph's memory. Small reports, unchanged inputs, history and other commands
-keep their existing collection schedule. The output fields and hashes stay
-the same.
+The CLI releases the parsed inputs and the Doctor graph after flattening
+a direct report. It leaves garbage collection before encoding to Go.
+The output fields and hashes stay the same.
 
-For a direct comparison with distinct root bytes at the same size threshold,
+For a direct comparison with distinct root bytes totaling at least 2 MiB,
 the CLI builds the original model while Doctor walks the revised model.
 It waits for the walk before comparison or cleanup, including when the
 original fails to build. Identical roots still check for external references.
