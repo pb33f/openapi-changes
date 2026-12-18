@@ -31,6 +31,10 @@ func printHTMLReportUsage(palette terminal.Palette) {
 // commits are logged and skipped; an error is returned only when every
 // candidate commit fails.
 func buildHTMLReportItems(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig) ([]*htmlReport.ReportItem, error) {
+	return buildItemsWithUses(commits, breakingConfig, whatChangedModel.UsesSummary)
+}
+
+func buildItemsWithUses(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig, detail whatChangedModel.UseDetail) ([]*htmlReport.ReportItem, error) {
 	defer releaseHistoryWindows(commits)
 	items := make([]*htmlReport.ReportItem, 0, len(commits))
 	var buildErrors []error
@@ -50,6 +54,15 @@ func buildHTMLReportItems(commits []*model.Commit, breakingConfig *whatChangedMo
 			continue
 		}
 
+		// Each result belongs to this render and is released below. Set
+		// detail before serializing any graph or report views.
+		if detail != whatChangedModel.UsesAll {
+			for _, ch := range result.DocChanges.GetAllChanges() {
+				if ch != nil {
+					ch.UseDetail = detail
+				}
+			}
+		}
 		renderCommit := *commit
 		renderCommit.OriginalSchemas, renderCommit.ModifiedSchemas = result.sourceViews()
 		changeId := strconv.Itoa(i)
@@ -84,7 +97,11 @@ func buildHTMLReportItems(commits []*model.Commit, breakingConfig *whatChangedMo
 
 // generateHTMLReport assembles the full HTML report from commits.
 func generateHTMLReport(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig, noExplorer bool, args ...string) ([]byte, error) {
-	items, err := buildHTMLReportItems(commits, breakingConfig)
+	return generateHTMLReportWithUses(commits, breakingConfig, noExplorer, whatChangedModel.UsesSummary, args...)
+}
+
+func generateHTMLReportWithUses(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig, noExplorer bool, detail whatChangedModel.UseDetail, args ...string) ([]byte, error) {
+	items, err := buildItemsWithUses(commits, breakingConfig, detail)
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +163,10 @@ func GetHTMLReportCommand() *cobra.Command {
 		Long:         "Generate a rich, interactive HTML report. The report is fully self-contained and works offline.",
 		Example:      "openapi-changes html-report HEAD~1:openapi.yaml ./openapi.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			detail, err := readUseDetail(cmd)
+			if err != nil {
+				return err
+			}
 			input, err := prepareCommandRun(cmd, args, printHTMLReportUsage)
 			if err != nil {
 				return err
@@ -158,7 +179,7 @@ func GetHTMLReportCommand() *cobra.Command {
 			noExplorer, _ := cmd.Flags().GetBool("no-explorer")
 			styles := commandStylesFor(input.Opts.palette)
 
-			report, err := generateHTMLReport(input.Commits, input.BreakingConfig, noExplorer, args...)
+			report, err := generateHTMLReportWithUses(input.Commits, input.BreakingConfig, noExplorer, detail, args...)
 			if err != nil {
 				return err
 			}
@@ -172,6 +193,7 @@ func GetHTMLReportCommand() *cobra.Command {
 	}
 	addTerminalThemeFlags(cmd)
 	cmd.Flags().String("report-file", "report.html", "The name of the HTML report file (defaults to 'report.html')")
+	cmd.Flags().String("uses", string(whatChangedModel.UsesSummary), "Include affected uses (all, summary or none)")
 	cmd.Flags().Bool("no-explorer", false, "Exclude the explorer graph tab (smaller bundle size)")
 	return cmd
 }
