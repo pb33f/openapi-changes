@@ -354,10 +354,15 @@ func buildLeftRightCommit(left, right comparisonSource, schema model.SchemaInput
 		// Parse only the in-memory API root here. In particular, do not
 		// start schema resolution if the original might fail to parse.
 		parsed.Go(func() {
-			modified.OpenAPI, modified.AsyncAPI, revisedErr = model.ParseSpecification(right.RootBytes, right.DocConfig)
+			modified, revisedErr = guardBuild(func() (model.ParsedSpecification, error) {
+				var revised model.ParsedSpecification
+				var err error
+				revised.OpenAPI, revised.AsyncAPI, err = model.ParseSpecification(right.RootBytes, right.DocConfig)
+				return revised, err
+			})
 		})
 	}
-	original, err := left.parse(schema)
+	original, err := guardBuild(func() (model.ParsedSpecification, error) { return left.parse(schema) })
 	parsed.Wait()
 	if err != nil {
 		if parallel {
@@ -366,9 +371,10 @@ func buildLeftRightCommit(left, right comparisonSource, schema model.SchemaInput
 		return nil, fmt.Errorf("unable to parse original document '%s': %w", left.Display, err)
 	}
 	if !parallel || errors.Is(revisedErr, datamodel.ErrUnsupportedSpecType) {
-		modified, revisedErr = right.parse(schema)
+		modified, revisedErr = guardBuild(func() (model.ParsedSpecification, error) { return right.parse(schema) })
 	}
 	if revisedErr != nil {
+		modified.Release()
 		original.Release()
 		return nil, fmt.Errorf("unable to parse modified document '%s': %w", right.Display, revisedErr)
 	}
