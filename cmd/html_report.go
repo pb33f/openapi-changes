@@ -20,6 +20,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const defaultHTMLUses = whatChangedModel.UsesSummary
+
 func printHTMLReportUsage(palette terminal.Palette) {
 	printCommandUsage("html-report",
 		"Generates an interactive HTML change report.\nThe report is fully self-contained and works offline.",
@@ -31,7 +33,7 @@ func printHTMLReportUsage(palette terminal.Palette) {
 // commits are logged and skipped; an error is returned only when every
 // candidate commit fails.
 func buildHTMLReportItems(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig) ([]*htmlReport.ReportItem, error) {
-	return buildItemsWithUses(commits, breakingConfig, whatChangedModel.UsesSummary)
+	return buildItemsWithUses(commits, breakingConfig, defaultHTMLUses)
 }
 
 func buildItemsWithUses(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig, detail whatChangedModel.UseDetail) ([]*htmlReport.ReportItem, error) {
@@ -97,7 +99,7 @@ func buildItemsWithUses(commits []*model.Commit, breakingConfig *whatChangedMode
 
 // generateHTMLReport assembles the full HTML report from commits.
 func generateHTMLReport(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig, noExplorer bool, args ...string) ([]byte, error) {
-	return generateHTMLReportWithUses(commits, breakingConfig, noExplorer, whatChangedModel.UsesSummary, args...)
+	return generateHTMLReportWithUses(commits, breakingConfig, noExplorer, defaultHTMLUses, args...)
 }
 
 func generateHTMLReportWithUses(commits []*model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig, noExplorer bool, detail whatChangedModel.UseDetail, args ...string) ([]byte, error) {
@@ -193,7 +195,7 @@ func GetHTMLReportCommand() *cobra.Command {
 	}
 	addTerminalThemeFlags(cmd)
 	cmd.Flags().String("report-file", "report.html", "The name of the HTML report file (defaults to 'report.html')")
-	cmd.Flags().String("uses", string(whatChangedModel.UsesSummary), "Include affected uses (all, summary or none)")
+	cmd.Flags().String("uses", string(defaultHTMLUses), "Include affected uses (all, summary or none)")
 	cmd.Flags().Bool("no-explorer", false, "Exclude the explorer graph tab (smaller bundle size)")
 	return cmd
 }
