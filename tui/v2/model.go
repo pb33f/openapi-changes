@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+	"weak"
 
 	"charm.land/bubbles/v2/table"
 	"charm.land/bubbles/v2/viewport"
@@ -83,7 +84,32 @@ type ConsoleModel struct {
 }
 
 // commitCounts survives graph eviction without retaining a comparison report.
-type commitCounts struct{ total, breaking int }
+type commitCounts struct {
+	total, breaking int
+	owner           weak.Pointer[model.Commit]
+	source          weak.Pointer[whatChangedModel.DocumentChanges]
+}
+
+func rememberCounts(cache map[string]commitCounts, c *model.Commit, n commitCounts) {
+	if cache == nil || c.Hash == "" {
+		return
+	}
+	n.owner = weak.Make(c)
+	n.source = weak.Make(c.Changes)
+	cache[c.Hash] = n
+}
+
+func countsForRow(cache map[string]commitCounts, c *model.Commit) (commitCounts, bool) {
+	if n, ok := cache[c.Hash]; ok && c.Hash != "" && n.owner.Value() == c && (c.Changes == nil || n.source.Value() == c.Changes) {
+		return n, true
+	}
+	if c.Changes == nil {
+		return commitCounts{}, false
+	}
+	n := distinctCommitCounts(changecounts.Deduplicate(c.Changes.GetAllChanges()))
+	rememberCounts(cache, c, n)
+	return n, true
+}
 
 // Comparison is one changerator run with the sources its code views navigate.
 type Comparison struct {
@@ -431,7 +457,7 @@ func (m *ConsoleModel) loadActiveCommit() {
 	if comparison == nil {
 		m.emptyState = "No changes detected in this commit"
 		if commit.Comparable() {
-			m.counts[commit.Hash] = commitCounts{}
+			rememberCounts(m.counts, commit, commitCounts{})
 			m.refreshCommitRows()
 		} else {
 			m.emptyState = "No prior version to compare against"
@@ -444,7 +470,7 @@ func (m *ConsoleModel) loadActiveCommit() {
 	}
 	ctr, root := comparison.Changerator, comparison.Root
 	counts := distinctCommitCounts(ctr.DeduplicateChanges())
-	m.counts[commit.Hash] = counts
+	rememberCounts(m.counts, commit, counts)
 	m.refreshCommitRows()
 
 	// Build node change tree
@@ -752,11 +778,7 @@ func buildCommitRows(commits []*model.Commit, highlightedIdx int, styles console
 		}
 		changes := "-"
 		breaking := "-"
-		if count, ok := counts[c.Hash]; ok {
-			changes = fmt.Sprint(count.total)
-			breaking = fmt.Sprint(count.breaking)
-		} else if c.Changes != nil {
-			count := distinctCommitCounts(changecounts.Deduplicate(c.Changes.GetAllChanges()))
+		if count, ok := countsForRow(counts, c); ok {
 			changes = fmt.Sprint(count.total)
 			breaking = fmt.Sprint(count.breaking)
 		}
@@ -797,5 +819,5 @@ func commitTableStyles(iw int, styles consoleStyles) table.Styles {
 
 func distinctCommitCounts(changes []*whatChangedModel.Change) commitCounts {
 	counts := changecounts.FromChanges(changes)
-	return commitCounts{counts.Total, counts.Breaking}
+	return commitCounts{total: counts.Total, breaking: counts.Breaking}
 }

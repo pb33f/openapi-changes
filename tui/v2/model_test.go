@@ -838,3 +838,30 @@ func TestWindowResize_RebuildCodeModal(t *testing.T) {
 	assert.Equal(t, FocusCodeModal, updated.focus)
 	assert.Equal(t, FocusTree, updated.prevFocus)
 }
+
+func TestCommitRowCountsTrackReplacementAndEviction(t *testing.T) {
+	report := func(breaking bool) *whatChangedModel.DocumentChanges {
+		ch := &whatChangedModel.Change{Path: "$.paths", Property: "get", Breaking: breaking}
+		return &whatChangedModel.DocumentChanges{PropertyChanges: whatChangedModel.NewPropertyChanges([]*whatChangedModel.Change{ch, ch})}
+	}
+	cache := make(map[string]commitCounts)
+	c := &model.Commit{Hash: "abcdef1234", Changes: report(true)}
+	row := func(c *model.Commit) string {
+		return strings.TrimSpace(buildCommitRows([]*model.Commit{c}, 0, consoleStyles{}, cache)[0][4])
+	}
+	require.Equal(t, "1", row(c))
+	require.Equal(t, 1, cache[c.Hash].total)
+	c.Changes = nil
+	require.Equal(t, "1", row(c))
+	c.Changes = report(false)
+	require.Equal(t, "0", row(c))
+	other := &model.Commit{Hash: c.Hash, Changes: report(true)}
+	require.Equal(t, "1", row(other))
+	require.Equal(t, "0", row(c))
+	c.Hash = ""
+	require.Equal(t, "0", row(c))
+	require.NotContains(t, cache, "")
+	c.Changes = nil
+	require.Equal(t, "-", row(c))
+	require.NotPanics(t, func() { buildCommitRows([]*model.Commit{other}, 0, consoleStyles{}, nil) })
+}
