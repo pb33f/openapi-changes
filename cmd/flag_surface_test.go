@@ -33,6 +33,7 @@ func TestCanonicalCommandLocalFlags(t *testing.T) {
 		"no-color":     true,
 		"roger-mode":   true,
 		"reproducible": true,
+		"uses":         true,
 		"tektronix":    true,
 	}, flagNames(GetReportCommand()))
 
@@ -52,6 +53,7 @@ func TestCanonicalCommandLocalFlags(t *testing.T) {
 		"tektronix":   true,
 		"report-file": true,
 		"no-explorer": true,
+		"uses":        true,
 	}, flagNames(GetHTMLReportCommand()))
 
 	assert.Equal(t, map[string]bool{
