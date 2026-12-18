@@ -9,18 +9,16 @@ import (
 	"time"
 
 	"github.com/pb33f/libopenapi"
+	changes "github.com/pb33f/libopenapi/what-changed/model"
 	"github.com/pb33f/openapi-changes/internal/changecounts"
 	"github.com/pb33f/openapi-changes/model"
 	"github.com/pb33f/testify/assert"
 	"github.com/pb33f/testify/require"
 )
 
-// TestPetstoreRegressionCounts verifies the exact deduplicated change counts
-// for the canonical petstore fixture pair. These numbers are the contract
-// between doctor/libopenapi and this tool's output. If they drift after a
-// dependency bump, the bump changed comparison semantics.
-//
-// Expected counts are documented in AGENTS.md § "Expected Petstore Fixture Counts".
+// TestPetstoreRegressionCounts checks the report totals in AGENTS.md.
+// The two added status values widen both response enums. They account for the
+// two additional breaks relative to the 19 reported by libopenapi v0.45.5.
 func TestPetstoreRegressionCounts(t *testing.T) {
 	leftBytes, err := os.ReadFile("../sample-specs/petstorev3-original.json")
 	require.NoError(t, err)
@@ -54,7 +52,15 @@ func TestPetstoreRegressionCounts(t *testing.T) {
 	counts := changecounts.FromChanges(deduped)
 
 	assert.Equal(t, 45, counts.Total, "total deduplicated changes")
-	assert.Equal(t, 19, counts.Breaking, "breaking changes")
+	assert.Equal(t, 21, counts.Breaking, "breaking changes")
+	var added []string
+	for _, edit := range deduped {
+		if edit.Breaking && edit.ChangeType == changes.PropertyAdded && edit.Property == "enum" {
+			added = append(added, edit.New)
+		}
+	}
+	assert.ElementsMatch(t, []string{"burgers", "jazzedOut"}, added)
+	assert.Equal(t, 2, counts.BreakingAdditions, "breaking additions")
 	assert.Equal(t, 14, counts.Additions, "additions")
 	assert.Equal(t, 20, counts.Modifications, "modifications")
 	assert.Equal(t, 11, counts.Removals, "removals")

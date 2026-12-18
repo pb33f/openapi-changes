@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -190,17 +191,24 @@ func TestGenerateHTMLReport_PartialFailureReturnsPartialReport(t *testing.T) {
 }
 
 func TestHTMLReportCommand_LeftRightFiles(t *testing.T) {
-	reportFile := filepath.Join(t.TempDir(), "report.html")
-	cmd := testRootCmd(GetHTMLReportCommand(),
-		"--no-logo", "--no-color",
-		"--report-file", reportFile,
-		"../sample-specs/petstorev3-original.json",
-		"../sample-specs/petstorev3.json",
-	)
-
-	err := cmd.Execute()
-	require.NoError(t, err)
-	assert.FileExists(t, reportFile)
+	for _, mode := range []string{"", "all", "none"} {
+		reportFile := filepath.Join(t.TempDir(), "report.html")
+		args := []string{"--no-logo", "--no-color", "--report-file", reportFile}
+		if mode != "" {
+			args = append(args, "--uses", mode)
+		}
+		args = append(args, "../sample-specs/petstorev3-original.json", "../sample-specs/petstorev3.json")
+		require.NoError(t, testRootCmd(GetHTMLReportCommand(), args...).Execute())
+		raw, err := os.ReadFile(reportFile)
+		require.NoError(t, err)
+		_, part, ok := strings.Cut(string(raw), `id="report-data">`)
+		require.True(t, ok)
+		payload, _, ok := strings.Cut(part, "</script>")
+		require.True(t, ok)
+		require.True(t, json.Valid([]byte(payload)))
+		require.Equal(t, mode == "all", strings.Contains(payload, `"uses":`))
+		require.Equal(t, mode == "", strings.Contains(payload, `"useSummary":`))
+	}
 }
 
 func TestHTMLReportCommand_SingleArgNonGithub(t *testing.T) {

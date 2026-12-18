@@ -62,7 +62,7 @@ All `cmd/` implementation files use their canonical names (e.g., `cmd/summary.go
 
 ### Machine-readable JSON
 
-- Standalone schema edits carry a resource-relative `path` and a `schemaResource`. Include both in count and hash identity.
+- Standalone schema edits carry a resource-relative `path` and a `schemaResource`. Include both in count and hash identity. Exclude an anonymous standalone root filename from `impactHash`.
 - `report` should emit semantic `path` values whenever possible.
 - If semantic normalization rewrites an engine path, preserve the original path in `rawPath`.
 - Parameter identity must not depend on array index positions when a stable semantic name exists.
@@ -151,20 +151,22 @@ After running `summary` on the petstore fixtures, the deduplicated counts must b
 
 | Document Element | Total Changes | Breaking Changes |
 |---|---|---|
-| components | 10 | 3 |
+| components | 10 | 5 |
 | info | 4 | 0 |
 | paths | 30 | 16 |
 | tags | 1 | 0 |
 
-**Summary totals (deduplicated):**
-- 45 total changes, 19 breaking
-- Additions: 14, Modifications: 20, Removals: 11
-- Breaking Modifications: 8, Breaking Removals: 11
+The summary and JSON report sections count 45 edits and 21 breaks.
+There are 14 additions, 20 modifications and 11 removals. Two additions,
+eight modifications and all 11 removals break compatibility.
 
-**Report JSON totals (raw, not deduplicated):**
-- Components: 10 total / 3 breaking
-
-`summary` only removes repeats of one edit, matching on JSONPath, property, change type, and values. `report` JSON keeps every occurrence, so it can be higher when a shared reference repeats an edit; for petstore the two match. Never deduplicate on JSONPath and property alone: an enum addition and removal share both, and that key hid breaking changes, including the removal of `Pet.name`. If these counts drift after a change, the change broke semantics.
+Count each semantic edit once. Keep distinct parameter locations, tuple
+positions, resources, values and change types. An enum addition and removal
+can share a path and property. Collapsing those rows hid the removal of
+`Pet.name`. The flat JSON report folds identical located observations into
+one row with `occurrences`. Affected uses are separate from these counts.
+Read all keys in `reportSummary`, including external resources, fragments
+and `extensions`. See [.ai-docs/component-report-identity.md](.ai-docs/component-report-identity.md).
 
 ## Validation Workflow
 

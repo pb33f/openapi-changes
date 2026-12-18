@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"github.com/spf13/cobra"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -256,11 +257,18 @@ func TestRunLeftRightReport_NormalizesParameterPaths(t *testing.T) {
 	assert.True(t, strings.Contains(content, usernameSchemaRaw0) || strings.Contains(content, usernameSchemaRaw1),
 		"expected rawPath for username.schema with index 0 or 1")
 
-	passwordRaw0 := `"rawPath":"$.paths['/user/login'].get.parameters[0]","type":"parameter"`
-	passwordRaw1 := `"rawPath":"$.paths['/user/login'].get.parameters[1]","type":"parameter"`
-	assert.True(t, strings.Contains(content, passwordRaw0) || strings.Contains(content, passwordRaw1),
-		"expected rawPath for password with index 0 or 1")
-
+	var payload struct {
+		Changes []struct{ Path, RawPath, Type string }
+	}
+	require.NoError(t, json.Unmarshal(encoded, &payload))
+	var found bool
+	for _, row := range payload.Changes {
+		if row.Path == "$.paths['/user/login'].get.parameters['password']" && row.Type == "parameter" {
+			require.Contains(t, []string{"$.paths['/user/login'].get.parameters[0]", "$.paths['/user/login'].get.parameters[1]"}, row.RawPath)
+			found = true
+		}
+	}
+	require.True(t, found, "password must retain a raw index and parameter type")
 	assert.Contains(t, content, `"type":"schema"`)
 	assert.Contains(t, content, `"property":"required"`)
 	assert.Contains(t, content, `"type":"parameter"`)
@@ -567,5 +575,103 @@ func removeJSONKey(value any, key string) {
 		for _, child := range typed {
 			removeJSONKey(child, key)
 		}
+	}
+}
+
+func TestPrintReportJSONPreservesIndentedWireFormat(t *testing.T) {
+	report := &model.FlatReport{
+		Changes: []*model.HashedChange{{
+			Change: &whatChangedModel.Change{
+				Path: "$.info", Property: "description", ChangeType: whatChangedModel.Modified,
+				Original: "<old> & new", New: strings.Repeat("row\n", 16384),
+			},
+		}},
+	}
+	want, err := json.MarshalIndent(report, "", "  ")
+	require.NoError(t, err)
+	got := captureStdout(t, func() { require.NoError(t, printReportJSON(report)) })
+	require.Equal(t, string(want)+"\n", got)
+	got = captureStdout(t, func() { require.Error(t, printReportJSON(make(chan int))) })
+	require.Empty(t, got)
+}
+
+// Keep every token at its original position while crossing the large input threshold.
+func TestRunLeftRightReportLargeInputs(t *testing.T) {
+	dir := t.TempDir()
+	left := filepath.Join(dir, "petstorev3-original.json")
+	right := filepath.Join(dir, "petstorev3.json")
+	render := func(padding int) string {
+		for _, path := range []string{left, right} {
+			input, err := os.ReadFile(filepath.Join("../sample-specs", filepath.Base(path)))
+			require.NoError(t, err)
+			input = append(input, strings.Repeat(" ", padding)...)
+			require.NoError(t, os.WriteFile(path, input, 0600))
+		}
+		report, err := runLeftRightReport(left, right, summaryOpts{}, nil)
+		require.NoError(t, err)
+		require.NotNil(t, report)
+		require.Len(t, report.Changes, 45)
+		require.Equal(t, 10, report.Summary["components"].Total)
+		require.Equal(t, 5, report.Summary["components"].Breaking)
+		var breaks int
+		for _, section := range report.Summary {
+			breaks += section.Breaking
+		}
+		require.Equal(t, 21, breaks)
+		makeFlatReportReproducible(report)
+		data, err := json.Marshal(report)
+		require.NoError(t, err)
+		return string(data)
+	}
+	require.Equal(t, render(0), render(1<<20))
+}
+
+func TestReportUseModesPreserveImpact(t *testing.T) {
+	write := func(limit string) string {
+		p := filepath.Join(t.TempDir(), "api.yaml")
+		require.NoError(t, os.WriteFile(p, []byte(`openapi: 3.1.0
+info: {title: Usage, version: '1'}
+paths:
+  /orders:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {type: integer, maximum: `+limit+`}
+      responses: {'200': {description: ok}}
+`), 0600))
+		return p
+	}
+	l, r := write("10"), write("9")
+	var hash string
+	for _, mode := range []string{"all", "summary", "none"} {
+		cmd := GetReportCommand()
+		cmd.SetArgs([]string{"--uses", mode, "--reproducible", l, r})
+		var err error
+		got := captureStdout(t, func() { err = cmd.Execute() })
+		require.NoError(t, err)
+		var report struct {
+			Changes []struct {
+				ImpactHash string
+				Breaking   bool
+				Uses       []whatChangedModel.ChangeUse
+				UseSummary map[string]struct{ Total, Breaking int }
+			}
+		}
+		require.NoError(t, json.Unmarshal([]byte(got), &report))
+		require.Len(t, report.Changes, 1)
+		ch := report.Changes[0]
+		require.True(t, ch.Breaking)
+		if mode == "all" {
+			hash = ch.ImpactHash
+			require.NotEmpty(t, hash)
+		}
+		require.Equal(t, hash, ch.ImpactHash)
+		require.Equal(t, mode == "all", len(ch.Uses) == 1)
+		require.Equal(t, mode == "summary", ch.UseSummary["input"].Total == 1 && ch.UseSummary["input"].Breaking == 1)
+	}
+	for _, cmd := range []*cobra.Command{GetReportCommand(), GetHTMLReportCommand()} {
+		cmd.SetArgs([]string{"--uses", "some", l, r})
+		require.ErrorContains(t, cmd.Execute(), "invalid --uses")
 	}
 }

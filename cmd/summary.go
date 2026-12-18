@@ -66,6 +66,8 @@ func buildElementSummaries(changes []*whatChangedModel.Change, labels map[string
 		name := summarizeTopLevelElement(change.Path)
 		if change.SchemaResource != "" {
 			name = change.SchemaResource
+		} else if change.Path == "$" && change.Property != "" {
+			name = summarizeTopLevelElement(change.Property)
 		}
 		if name == "" {
 			name = "document"
@@ -339,7 +341,8 @@ func renderSummaryWithTheme(
 		func() {
 			defer result.Release()
 
-			deduplicatedChanges := changecounts.Deduplicate(result.DocChanges.GetAllChanges())
+			allChanges := result.DocChanges.GetAllChanges()
+			deduplicatedChanges := changecounts.Deduplicate(allChanges)
 
 			// Build node change tree and render tree for the first renderable commit only.
 			if !treeRendered {
@@ -362,7 +365,7 @@ func renderSummaryWithTheme(
 				}
 
 				result.Changerator.BuildNodeChangeTree(changeRoot)
-				semanticRenderer := renderer.NewSemanticTreeRenderer(changeRoot, result.DocChanges.GetAllChanges(), &renderer.TreeConfig{
+				semanticRenderer := renderer.NewSemanticTreeRenderer(changeRoot, allChanges, &renderer.TreeConfig{
 					UseEmojis:       markdown,
 					ShowLineNumbers: withLines,
 					ShowStatistics:  true,

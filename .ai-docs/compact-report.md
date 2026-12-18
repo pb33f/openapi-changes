@@ -29,7 +29,7 @@ The optional `--result-file` requires `--compact`. It writes this JSON only afte
 the comparison and Markdown write succeed:
 
 ```json
-{"total":45,"breaking":19}
+{"total":45,"breaking":21}
 ```
 
 Use a fresh result path for each run and require command success before reading

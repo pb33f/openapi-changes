@@ -86,6 +86,16 @@ func runLeftRightReport(left, right string, opts summaryOpts, breakingConfig *wh
 	if err != nil {
 		return nil, err
 	}
+	flat, err := flattenDirectCommit(commit, breakingConfig)
+	if err != nil || flat == nil {
+		return nil, err
+	}
+	flat.OriginalPath = sourceLabelForReport(left)
+	flat.ModifiedPath = sourceLabelForReport(right)
+	return flat, nil
+}
+
+func flattenDirectCommit(commit *model.Commit, breakingConfig *whatChangedModel.BreakingRulesConfig) (*model.FlatReport, error) {
 	defer releaseDirectInputs(commit)
 	result, err := changerateCommit(commit, breakingConfig)
 	if err != nil {
@@ -97,8 +107,6 @@ func runLeftRightReport(left, right string, opts summaryOpts, breakingConfig *wh
 	defer result.Release()
 	flat := FlattenReportWithParameterNames(createReport(commit), result.Changerator.ParameterNames)
 	flat.Commit = nil
-	flat.OriginalPath = sourceLabelForReport(left)
-	flat.ModifiedPath = sourceLabelForReport(right)
 	return flat, nil
 }
 
@@ -185,14 +193,58 @@ func mergeSkippedCommitHashes(groups ...[]string) []string {
 }
 
 func printReportJSON(v any) error {
-	jsonBytes, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
 		return fmt.Errorf("failed to marshal report: %w", err)
 	}
-	fmt.Println(string(jsonBytes))
 	return nil
 }
 
+func readUseDetail(cmd *cobra.Command) (whatChangedModel.UseDetail, error) {
+	value, err := cmd.Flags().GetString("uses")
+	if err != nil {
+		return "", err
+	}
+	detail := whatChangedModel.UseDetail(value)
+	switch detail {
+	case whatChangedModel.UsesAll, whatChangedModel.UsesSummary, whatChangedModel.UsesNone:
+		return detail, nil
+	}
+	return "", fmt.Errorf("invalid --uses %q, expected all, summary or none", value)
+}
+
+// Apply only to flattened report copies. Impact hashes always cover all uses.
+func printFlatJSON(report any, detail whatChangedModel.UseDetail, reproducible bool) error {
+	if reproducible {
+		makeReportOutputReproducible(report)
+	}
+	set := func(r *model.FlatReport) {
+		if r == nil {
+			return
+		}
+		for _, row := range r.Changes {
+			if row != nil && row.Change != nil {
+				row.UseDetail = detail
+			}
+		}
+	}
+	if detail != whatChangedModel.UsesAll {
+		switch v := report.(type) {
+		case *model.FlatReport:
+			set(v)
+		case *model.FlatHistoricalReport:
+			if v != nil {
+				for _, r := range v.Reports {
+					set(r)
+				}
+			}
+		}
+	}
+	return printReportJSON(report)
+}
+
+// GetReportCommand builds the JSON report command.
 func GetReportCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		SilenceUsage: true,
@@ -202,6 +254,10 @@ func GetReportCommand() *cobra.Command {
 		Example:      "openapi-changes report HEAD~1:openapi.yaml ./openapi.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, configFlag, err := readCommonFlags(cmd)
+			if err != nil {
+				return err
+			}
+			detail, err := readUseDetail(cmd)
 			if err != nil {
 				return err
 			}
@@ -239,10 +295,7 @@ func GetReportCommand() *cobra.Command {
 				if reportErr != nil {
 					return reportErr
 				}
-				if reproducible {
-					makeReportOutputReproducible(flat)
-				}
-				return printReportJSON(flat)
+				return printFlatJSON(flat, detail, reproducible)
 			}
 
 			if comparisonMode(args, opts.schema) == localHistory {
@@ -254,21 +307,19 @@ func GetReportCommand() *cobra.Command {
 					printNoChangesJSON()
 					return nil
 				}
-				if reproducible {
-					makeReportOutputReproducible(flat)
-				}
-				return printReportJSON(flat)
+				return printFlatJSON(flat, detail, reproducible)
 			}
 
-			return printReportJSONOrNoChanges(args, opts, breakingConfig, reproducible)
+			return printReportJSONOrNoChanges(args, opts, breakingConfig, reproducible, detail)
 		},
 	}
 	addTerminalThemeFlags(cmd)
+	cmd.Flags().String("uses", string(whatChangedModel.UsesAll), "Include affected uses (all, summary or none)")
 	cmd.Flags().Bool("reproducible", false, "Omit generated timestamps from report JSON")
 	return cmd
 }
 
-func printReportJSONOrNoChanges(args []string, opts summaryOpts, breakingConfig *whatChangedModel.BreakingRulesConfig, reproducible bool) error {
+func printReportJSONOrNoChanges(args []string, opts summaryOpts, breakingConfig *whatChangedModel.BreakingRulesConfig, reproducible bool, detail whatChangedModel.UseDetail) error {
 	flat, reportErr := runLeftRightReport(args[0], args[1], opts, breakingConfig)
 	if reportErr != nil {
 		return reportErr
@@ -277,10 +328,7 @@ func printReportJSONOrNoChanges(args []string, opts summaryOpts, breakingConfig 
 		printNoChangesJSON()
 		return nil
 	}
-	if reproducible {
-		makeReportOutputReproducible(flat)
-	}
-	return printReportJSON(flat)
+	return printFlatJSON(flat, detail, reproducible)
 }
 
 func makeReportOutputReproducible(report any) {

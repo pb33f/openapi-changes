@@ -77,3 +77,28 @@ func TestDeduplicate_ComponentPathBoundaries(t *testing.T) {
 	}
 	assert.Empty(t, Deduplicate(nil))
 }
+
+func TestDeduplicate_CompositionPositions(t *testing.T) {
+	for _, property := range []string{"oneOf", "anyOf", "allOf", "prefixItems"} {
+		for _, action := range []int{wcModel.ObjectAdded, wcModel.ObjectRemoved} {
+			makeChange := func(doc string, col int) *wcModel.Change {
+				line := 1
+				ctx := &wcModel.ChangeContext{DocumentLocation: doc}
+				if action == wcModel.ObjectAdded {
+					ctx.NewLine = &line
+					ctx.NewColumn = &col
+				} else {
+					ctx.OriginalLine = &line
+					ctx.OriginalColumn = &col
+				}
+				return &wcModel.Change{Path: "$.components.schemas['Payload']", ChangeType: action, Property: property, Context: ctx}
+			}
+			first, second, external := makeChange("root", 80), makeChange("root", 140), makeChange("other", 80)
+			absent := *first
+			absent.Context = nil
+			otherAbsent := absent
+			kept := Deduplicate([]*wcModel.Change{first, second, makeChange("root", 80), external, &absent, &otherAbsent, &absent})
+			require.Equal(t, []*wcModel.Change{first, second, external, &absent, &otherAbsent}, kept)
+		}
+	}
+}

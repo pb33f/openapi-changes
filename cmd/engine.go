@@ -5,15 +5,21 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"runtime"
+	"runtime/metrics"
 	"strings"
+	"sync"
 
 	"github.com/pb33f/doctor/changerator"
 	drModel "github.com/pb33f/doctor/model"
 	v3 "github.com/pb33f/doctor/model/high/v3"
 	"github.com/pb33f/go-yaml"
 	asyncRules "github.com/pb33f/libasyncapi/what-changed/model"
+	"github.com/pb33f/libopenapi"
+	high "github.com/pb33f/libopenapi/datamodel/high/v3"
 	"github.com/pb33f/libopenapi/jsonschema"
 	whatChanged "github.com/pb33f/libopenapi/what-changed"
 	whatChangedModel "github.com/pb33f/libopenapi/what-changed/model"
@@ -33,7 +39,6 @@ type changeratorResult struct {
 	SchemaResult                   *changerator.SchemaResult
 	AsyncResult                    *changerator.AsyncAPIResult
 	RightDrDoc                     *drModel.DrDocument
-	LeftDrDoc                      *drModel.DrDocument
 }
 
 // sourceViews shares bytes only with renderers that navigate to source files.
@@ -66,10 +71,9 @@ func (r *changeratorResult) Release() {
 	if r.RightDrDoc != nil {
 		r.RightDrDoc.Release()
 	}
-	if r.LeftDrDoc != nil {
-		r.LeftDrDoc.Release()
-	}
 }
+
+const largeDirectInputBytes = 2 << 20
 
 // runChangerator builds doctor models, runs the changerator, and returns the
 // resulting comparison bundle. It returns nil, nil when the commit has no
@@ -139,35 +143,35 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		return nil, nil
 	}
 
-	rightModel, err := commit.Document.BuildV3Model()
+	rightModel, err := guardBuild(commit.Document.BuildV3Model)
 	if err != nil {
 		return nil, modelBuildError("modified", commitSourceLabel(commit, true), err)
 	}
-	leftModel, err := commit.OldDocument.BuildV3Model()
-	if err != nil {
-		return nil, modelBuildError("original", commitSourceLabel(commit, false), err)
+	if rightModel == nil {
+		return nil, fmt.Errorf("failed to create DrDocument models")
 	}
-	if isSelfContainedIdenticalComparison(commit) {
-		return nil, nil
+	parallel := commit.Synthetic && len(commit.OldData)+len(commit.Data) >= largeDirectInputBytes && !bytes.Equal(commit.Data, commit.OldData)
+	skip := !parallel && isSelfContainedIdenticalComparison(commit)
+	leftModel, rightDrDoc, err := buildComparisonModels(parallel, skip, func() (*libopenapi.DocumentModel[high.Document], error) {
+		model, buildErr := commit.OldDocument.BuildV3Model()
+		if buildErr != nil {
+			return nil, modelBuildError("original", commitSourceLabel(commit, false), buildErr)
+		}
+		return model, nil
+	}, func() *drModel.DrDocument { return drModel.NewDrDocumentAndGraph(rightModel) })
+	if err != nil || skip {
+		return nil, err
 	}
 
-	rightDrDoc := drModel.NewDrDocumentAndGraph(rightModel)
-	leftDrDoc := drModel.NewDrDocumentAndGraph(leftModel)
-	if rightDrDoc == nil || leftDrDoc == nil {
-		if rightDrDoc != nil {
-			rightDrDoc.Release()
-		}
-		if leftDrDoc != nil {
-			leftDrDoc.Release()
-		}
-		return nil, fmt.Errorf("failed to create DrDocument models")
+	if parallel {
+		reclaimLargeBuildScratch()
 	}
 
 	releaseRules := breakingrules.Acquire(breakingConfig)
 	defer releaseRules()
 
 	ctr := changerator.NewChangerator(&changerator.ChangeratorConfig{
-		LeftDrDoc:       leftDrDoc.V3Document,
+		LeftDrDoc:       &v3.Document{Document: &leftModel.Model},
 		RightDrDoc:      rightDrDoc.V3Document,
 		Doctor:          rightDrDoc,
 		RightDocContent: commit.Data,
@@ -176,7 +180,6 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 
 	if docChanges == nil {
 		rightDrDoc.Release()
-		leftDrDoc.Release()
 		return nil, nil
 	}
 	rewriteOutputLocations(ctr, docChanges, commit.DocumentRewriters)
@@ -185,8 +188,62 @@ func runChangerator(commit *model.Commit, breakingConfig *whatChangedModel.Break
 		Changerator: ctr,
 		DocChanges:  docChanges,
 		RightDrDoc:  rightDrDoc,
-		LeftDrDoc:   leftDrDoc,
 	}, nil
+}
+
+// Recover in the worker itself. The caller cannot recover a panic that
+// crosses a goroutine boundary.
+func guardBuild[T any](build func() (T, error)) (result T, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			if cause, ok := value.(error); ok {
+				err = fmt.Errorf("build panic: %w", cause)
+			} else {
+				err = fmt.Errorf("build panic: %v", value)
+			}
+		}
+	}()
+	return build()
+}
+
+func buildComparisonModels(parallel, skip bool, original func() (*libopenapi.DocumentModel[high.Document], error), graph func() *drModel.DrDocument) (*libopenapi.DocumentModel[high.Document], *drModel.DrDocument, error) {
+	var right *drModel.DrDocument
+	var graphErr error
+	buildGraph := func() {
+		right, graphErr = guardBuild(func() (*drModel.DrDocument, error) { return graph(), nil })
+		if graphErr != nil {
+			graphErr = fmt.Errorf("building modified graph: %w", graphErr)
+		}
+	}
+	var workers sync.WaitGroup
+	if parallel && !skip {
+		workers.Go(buildGraph)
+	}
+	left, leftErr := guardBuild(original)
+	workers.Wait()
+	if !parallel && !skip && leftErr == nil && left != nil {
+		buildGraph()
+	}
+	if leftErr != nil || graphErr != nil || left == nil || !skip && right == nil {
+		right.Release()
+		if leftErr != nil || graphErr != nil {
+			return nil, nil, errors.Join(leftErr, graphErr)
+		}
+		return nil, nil, fmt.Errorf("failed to create DrDocument models")
+	}
+	return left, right, nil
+}
+
+// Both builders leave temporary indexes behind. Only a large heap justifies
+// a collection while both models are still live. Do this before the rule lock
+// so other comparisons do not wait for us to reclaim space for the diff.
+func reclaimLargeBuildScratch() {
+	const threshold = 1 << 30
+	samples := [...]metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(samples[:])
+	if objects := samples[0].Value; objects.Kind() == metrics.KindUint64 && objects.Uint64() >= threshold {
+		runtime.GC()
+	}
 }
 
 func isSelfContainedIdenticalComparison(commit *model.Commit) bool {

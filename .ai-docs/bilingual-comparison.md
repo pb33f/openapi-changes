@@ -96,8 +96,8 @@ change. Use the locked public npm package when rebuilding these assets.
 
 ## Verification
 
-Keep the canonical petstore totals unchanged: summary 45 changes / 19 breaking;
-components 10/3 in both summary and raw JSON. Run cmd and full Go suites, race checks
+Check that Petstore has 45 changes and 21 breaks. Both summary and JSON report
+10 component changes and 5 component breaks. Run cmd and full Go suites, race checks
 on dispatch/policy/history, and command smoke checks. Compare
 `BenchmarkOpenAPIReport` against the base branch with the same Go toolchain and
 hardware; use `-benchmem` and multiple samples. The model-window test verifies
@@ -149,3 +149,10 @@ diff per changed file pair. A moved resource can have different original and mod
 
 Selecting a reference site in either HTML report shows edits authored at the site and in the definitions reached
 through its unchanged references. A changed `$ref` or `$dynamicRef` shows the edit to that keyword at its source.
+
+## OpenAPI report graphs
+
+The CLI builds both OpenAPI models and passes them to the comparator. It builds
+the Doctor graph only for the modified model, where Changerator places the edits.
+The original model retains its source index for reference resolution and source
+locations. The report, summary, HTML, Markdown and console share this comparison.

@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -15,8 +16,10 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/buger/jsonparser"
 	"github.com/google/uuid"
 	"github.com/pb33f/doctor/terminal"
 	"github.com/pb33f/libopenapi/datamodel"
@@ -326,15 +329,54 @@ func explainCollectionMember(err error, members map[string][]byte) error {
 	return err
 }
 
+// The version field is a scheduling hint. The native parser still validates
+// the document. Keep schema selection and directory reads in source order.
+func parallelRootParse(left, right comparisonSource, schema model.SchemaInputOptions) bool {
+	if schema.Explicit || left.Directory != "" || right.Directory != "" ||
+		len(left.RootBytes)+len(right.RootBytes) < largeDirectInputBytes ||
+		left.DocConfig == right.DocConfig || model.DeclaresSchema(right.RootBytes) {
+		return false
+	}
+	data := bytes.TrimSpace(right.RootBytes)
+	if len(data) == 0 || data[0] != '{' {
+		return false
+	}
+	version, err := jsonparser.GetString(data, "openapi")
+	return err == nil && version != ""
+}
+
 func buildLeftRightCommit(left, right comparisonSource, schema model.SchemaInputOptions) (*model.Commit, error) {
-	original, err := left.parse(schema)
+	var modified model.ParsedSpecification
+	var revisedErr error
+	parallel := parallelRootParse(left, right, schema)
+	var parsed sync.WaitGroup
+	if parallel {
+		// Parse only the in-memory API root here. In particular, do not
+		// start schema resolution if the original might fail to parse.
+		parsed.Go(func() {
+			modified, revisedErr = guardBuild(func() (model.ParsedSpecification, error) {
+				var revised model.ParsedSpecification
+				var err error
+				revised.OpenAPI, revised.AsyncAPI, err = model.ParseSpecification(right.RootBytes, right.DocConfig)
+				return revised, err
+			})
+		})
+	}
+	original, err := guardBuild(func() (model.ParsedSpecification, error) { return left.parse(schema) })
+	parsed.Wait()
 	if err != nil {
+		if parallel {
+			modified.Release()
+		}
 		return nil, fmt.Errorf("unable to parse original document '%s': %w", left.Display, err)
 	}
-	modified, err := right.parse(schema)
-	if err != nil {
+	if !parallel || errors.Is(revisedErr, datamodel.ErrUnsupportedSpecType) {
+		modified, revisedErr = guardBuild(func() (model.ParsedSpecification, error) { return right.parse(schema) })
+	}
+	if revisedErr != nil {
+		modified.Release()
 		original.Release()
-		return nil, fmt.Errorf("unable to parse modified document '%s': %w", right.Display, err)
+		return nil, fmt.Errorf("unable to parse modified document '%s': %w", right.Display, revisedErr)
 	}
 
 	var rewriters []model.DocumentPathRewriter

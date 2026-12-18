@@ -24,6 +24,25 @@ It works well for local exploration, CI/CD checks, release notes, and API review
 
 ---
 
+## Read change reports
+
+`report` includes every affected input and output in `uses`. For large
+documents, `--uses summary` gives totals, breaking counts and effects by
+direction. The offline HTML report uses this mode by default. Both commands
+accept `--uses all`, `--uses summary` and `--uses none`. The choice affects
+output size only. Every mode checks all uses.
+
+```sh
+openapi-changes report --uses summary before.yaml after.yaml
+openapi-changes html-report --uses all before.yaml after.yaml
+```
+
+Read `reportSummary` as a map. External resources, resource fragments and
+`extensions` can have their own sections. Sum all sections to count edits.
+Identical observations of one edit can share a row with `occurrences`.
+An edit with a nonempty `path` has an `impactHash` that remains stable when
+only its line number changes.
+
 ## Compare JSON Schemas
 
 Supply a pair of schemas to any of the five commands. A Draft 2020-12 `$schema` declaration selects the schema engine.
