@@ -56,6 +56,9 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Test npm installer
+        run: npm ci --ignore-scripts && npm test
+
       - name: Build report UI
         run: npm ci && npm run build
         working-directory: html-report/ui

@@ -14,7 +14,8 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "postinstall": "node ./npm-install/postinstall.js"
+    "postinstall": "node ./npm-install/postinstall.js",
+    "test": "node --test test/npm-install.test.js"
   },
   "bin": {
     "openapi-changes": "bin/openapi-changes.js"
@@ -24,8 +25,8 @@
   ],
   "dependencies": {
     "https-proxy-agent": "^9.1.0",
-    "node-fetch": "^3.3.2",
-    "tar": "^7.5.22"
+    "modern-tar": "^0.8.7",
+    "node-fetch": "^3.3.2"
   },
   "bugs": {
     "url": "https://github.com/pb33f/openapi-changes/issues"
