@@ -1,11 +1,9 @@
-import { createWriteStream } from "fs";
 import * as fs from "fs/promises";
 import fetch from "node-fetch";
 import { HttpsProxyAgent } from "https-proxy-agent";
-import { pipeline } from "stream/promises";
-import * as tar from "tar";
 import { execSync } from "child_process";
 
+import { extractBinary } from "./extract.js";
 import { ARCH_MAPPING, CONFIG, PLATFORM_MAPPING } from "./config.js";
 
 // Get proxy URL from environment variables (standard convention)
@@ -56,12 +54,8 @@ async function install() {
         throw new Error("Failed fetching the binary: " + response.statusText);
     }
 
-    const tarFile = "downloaded.tar.gz";
-
-    await fs.mkdir(binPath, { recursive: true });
-    await pipeline(response.body, createWriteStream(tarFile));
-    await tar.x({ file: tarFile, cwd: binPath });
-    await fs.rm(tarFile);
+    const filename = process.platform === "win32" ? `${binName}.exe` : binName;
+    await extractBinary(response.body, binPath, filename);
 }
 
 install()

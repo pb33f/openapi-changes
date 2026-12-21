@@ -7,4 +7,4 @@ html-report/ui/build/static/*
 !html-report/ui/build/static/bundle.js
 !html-report/ui/build/static/bundle-lite.js
 !html-report/ui/build/static/bundle.css
-html-report/ui/node_modules/
+node_modules/
